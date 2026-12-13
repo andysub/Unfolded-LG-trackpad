@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Builds the custom-integration archive for the Remote (driver.json at the root, code in bin/).
+set -euo pipefail
+cd "$(dirname "$0")"
+VERSION=$(node -p "require('./driver.json').version")
+rm -rf build && mkdir -p build/bin
+npm install --omit=dev --no-audit --no-fund
+cp -r src/* build/bin/
+cp -r node_modules build/bin/
+cp driver.json build/ && cp driver.json build/bin/
+tar -czf "uc-intg-lg-trackpad-${VERSION}.tar.gz" -C build driver.json bin
+echo "Built uc-intg-lg-trackpad-${VERSION}.tar.gz"
