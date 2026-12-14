@@ -80,7 +80,7 @@ class LgTv {
       const p = this.pending.get(m.id);
       if (p) p(m);
     });
-    ws.on("close", () => { if (this.main === ws) { this.main = null; this.pointer = null; setStatus("disconnected"); } });
+    ws.on("close", (code) => { evlog("main connection closed", code); if (this.main === ws) { this.main = null; this.pointer = null; setStatus("disconnected"); } });
     ws.on("error", () => {});
     return ws;
   }
@@ -132,12 +132,14 @@ class LgTv {
       if (!cfg.tv_ip || !cfg.client_key) throw new Error("not paired");
       setStatus("connecting");
       if (!this.main || this.main.readyState !== WebSocket.OPEN) {
+        evlog("main connection (re)opening");
         const key = await this.pair(cfg.tv_ip);
         if (key && key !== cfg.client_key) { cfg.client_key = key; saveCfg(); }
       }
       const res = await this.request("com.webos.service.networkinput/getPointerInputSocket");
       const ptr = await openWs(res.socketPath);
-      ptr.on("close", () => { if (this.pointer === ptr) { this.pointer = null; setStatus("disconnected"); } });
+      ptrOpened++; evlog("pointer socket opened (#" + ptrOpened + ")");
+      ptr.on("close", (code, reason) => { evlog("pointer socket closed", code, String(reason || "").slice(0, 40)); if (this.pointer === ptr) { this.pointer = null; setStatus("disconnected"); } });
       ptr.on("error", () => {});
       this.pointer = ptr;
       setStatus("connected");
@@ -151,18 +153,31 @@ class LgTv {
       this.pointer.send(msg);
     } catch (e) { setStatus("error: " + e.message); }
   }
-  move(dx, dy) { if (dx || dy) return this.send(`type:move\ndx:${dx}\ndy:${dy}\ndown:0\n\n`); }
+  move(dx, dy) { if (dx || dy) { movesSent++; return this.send(`type:move\ndx:${dx}\ndy:${dy}\ndown:0\n\n`); } }
   click() { return this.send("type:click\n\n"); }
   scroll(dx, dy) { return this.send(`type:scroll\ndx:${dx}\ndy:${dy}\n\n`); }
   button(name) { return this.send(`type:button\nname:${name}\n\n`); }
 }
 const tv = new LgTv();
 
+// ---------------------------------------------------------------- diagnostics log
+// A short log kept by the integration (the "TV Trackpad log" sensor): pointer connection opens and
+// closes (with the TV's close code), page connections and moves per second, to find out why the TV
+// pointer jumps back to the centre (the TV re-centres it for every new pointer session).
+const evLines = []; let movesSent = 0, ptrOpened = 0;
+function evlog(...a) {
+  const t = new Date().toTimeString().slice(0, 8);
+  evLines.unshift(t + " " + a.join(" ")); evLines.length = Math.min(evLines.length, 16);
+  LOG("ev", a.join(" "));
+  try { driver.updateEntityAttributes("tv_trackpad_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ").slice(0, 1500) }); } catch (_) {}
+}
+setInterval(() => { if (movesSent) { evlog("moves/10s:", movesSent); movesSent = 0; } }, 10000);
+
 // ---------------------------------------------------------------- page server
 const clients = new Set();
 function setStatus(s) {
   if (tv.status === s) return;
-  tv.status = s; LOG("status", s);
+  tv.status = s; LOG("status", s); evlog("status", s);
   for (const c of clients) { try { c.send(JSON.stringify({ t: "status", s })); } catch (_) {} }
 }
 function authorised(req) {
@@ -186,7 +201,7 @@ server.on("upgrade", (req, sock, head) => {
 });
 const ALLOWED_BUTTONS = new Set(["UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "HOME", "EXIT", "MENU", "INFO", "PLAY", "PAUSE", "STOP", "REWIND", "FASTFORWARD", "VOLUMEUP", "VOLUMEDOWN", "MUTE"]);
 wss.on("connection", (ws) => {
-  clients.add(ws);
+  clients.add(ws); evlog("page open");
   ws.send(JSON.stringify({ t: "status", s: tv.status }));
   tv.ensure().catch((e) => setStatus("error: " + e.message));
   ws.on("message", (data) => {
@@ -197,10 +212,16 @@ wss.on("connection", (ws) => {
     else if (m.t === "s") tv.scroll(clamp(m.dx || 0), clamp(m.dy));
     else if (m.t === "b" && ALLOWED_BUTTONS.has(m.n)) tv.button(m.n);
   });
-  ws.on("close", () => clients.delete(ws));
+  ws.on("close", () => { clients.delete(ws); evlog("page closed"); });
 });
 
 // ---------------------------------------------------------------- UC integration
+function logEntity() {
+  return new uc.Sensor("tv_trackpad_log", { en: "TV Trackpad log" }, {
+    deviceClass: uc.SensorDeviceClasses.Custom,
+    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ") || "-" },
+  });
+}
 function webviewEntity() {
   return new uc.Webview("trackpad", { en: "TV Trackpad" }, {
     icon: "uc:mouse",
@@ -235,7 +256,7 @@ async function setupHandler(msg) {
       const key = await tv.pair(ip, () => LOG("waiting for the user to accept on the TV"));
       cfg.client_key = key; saveCfg();
       driver.clearAvailableEntities();
-      driver.addAvailableEntity(webviewEntity());
+      driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(logEntity());
       return new uc.SetupComplete();
     } catch (e) {
       LOG("pairing failed:", e.message);
@@ -247,7 +268,7 @@ async function setupHandler(msg) {
 
 loadCfg();
 driver.init(path.join(__dirname, "driver.json"), setupHandler);
-if (cfg.client_key) driver.addAvailableEntity(webviewEntity());
+if (cfg.client_key) { driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(logEntity()); }
 driver.on(uc.Events.Connect, async () => { await driver.setDeviceState(uc.DeviceStates.Connected); });
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });
 server.listen(PAGE_PORT, "0.0.0.0", () => LOG("trackpad page on port", PAGE_PORT));
