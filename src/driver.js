@@ -217,6 +217,8 @@ function webviewEntity() {
         DPAD_LEFT: { action: "key", key: "ArrowLeft" },
         DPAD_RIGHT: { action: "key", key: "ArrowRight" },
         DPAD_MIDDLE: { action: "key", key: "Enter" },
+        CHANNEL_UP: { action: "key", key: "ChannelUp" },       // hold CH+ / CH− and slide to scroll
+        CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
         // BACK is left alone so it still closes the full-screen view.
       },
     },

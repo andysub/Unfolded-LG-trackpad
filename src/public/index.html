@@ -10,7 +10,7 @@
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
     font:500 15px/1.2 -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; touch-action:none; }
   #app { display:flex; flex-direction:column; height:100%; padding:10px; gap:10px; }
-  #status { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:13px; height:16px; }
+  #status { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:13px; height:20px; }
   #dot { width:8px; height:8px; border-radius:50%; background:#666; }
   #dot.ok { background:#3ccf7a; } #dot.wait { background:#e5a83b; } #dot.err { background:#e5533b; }
   #main { flex:1; display:flex; gap:10px; min-height:0; }
@@ -19,6 +19,11 @@
   #strip { width:52px; display:flex; align-items:center; justify-content:center; }
   #strip::after { content:""; width:4px; height:40%; border-radius:2px; background:var(--line); }
   #pad.active, #strip.active { border-color:var(--accent); }
+  #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; border-radius:18px; }
+  #pad.shift { border-color:#e5a83b; }
+  #modes { margin-left:auto; display:flex; gap:3px; }
+  #modes button { font-size:11px; padding:2px 7px; height:20px; border-radius:8px; color:var(--dim); }
+  #modes button.on { color:#fff; border-color:var(--accent); background:#121d45; }
   #hint { position:absolute; inset:auto 0 14px 0; text-align:center; color:var(--dim); font-size:12px; pointer-events:none; }
   #buttons { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; height:52px; }
   button { background:var(--pad); color:var(--text); border:1px solid var(--line); border-radius:14px; font:inherit; font-size:14px; touch-action:manipulation; }
@@ -27,9 +32,10 @@
 </head>
 <body>
 <div id="app">
-  <div id="status"><span id="dot" class="wait"></span><span id="stxt">Connecting…</span></div>
+  <div id="status"><span id="dot" class="wait"></span><span id="stxt">Connecting…</span>
+    <span id="modes"><button data-m="pointer">Pointer</button><button data-m="swipe">Swipe</button><button data-m="circle">Circle</button></span></div>
   <div id="main">
-    <div id="pad"><div id="hint">Slide to move · tap to click</div></div>
+    <div id="pad"><canvas id="fx"></canvas><div id="hint">Slide to move · tap to click</div></div>
     <div id="strip" title="Scroll"></div>
   </div>
   <div id="buttons">
@@ -89,10 +95,169 @@
     el.addEventListener("pointercancel", end);
   }
 
-  track(document.getElementById("pad"), (dx, dy) => {
-    const v = Math.hypot(dx, dy), f = SENS * (1 + Math.min(v, 40) * ACCEL);
-    accX += dx * f; accY += dy * f;
-  }, () => send({ t: "c" }));
+  // ---------------------------------------------------------------- pad: modes, gestures and visuals
+  // Pointer: slide to move the TV's pointer, tap = click.
+  // Swipe:   swipe = arrow button (keep going or hold to repeat), tap = OK, double tap = Back, long press = Menu.
+  // Circle:  draw circles to scroll, like an iPod click wheel. Clockwise = down.
+  // In full screen, holding CH+ or CH− turns sliding into scrolling in every mode; a short press scrolls a step.
+  const HOLD_MS = 550, NOTCH = 40;
+  const $ = (id) => document.getElementById(id);
+  const pad = $("pad"), cv = $("fx"), cx2 = cv.getContext("2d");
+  const MODES = ["pointer", "swipe", "circle"];
+  const HINTS = { pointer: "Slide to move · tap to click",
+    swipe: "Swipe for arrows · hold to repeat · tap = OK · double tap = Back",
+    circle: "Draw circles to scroll · clockwise = down" };
+  let mode = "pointer";
+  try { const m = localStorage.getItem("tv_mode"); if (MODES.includes(m)) mode = m; } catch (_) {}
+  function setMode(m) {
+    mode = m; try { localStorage.setItem("tv_mode", m); } catch (_) {}
+    document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+    $("hint").textContent = HINTS[m];
+    if (m === "circle") drawIdleRing(); else if (!fx.running) cx2.clearRect(0, 0, cv.width, cv.height);
+  }
+  document.querySelectorAll("#modes button").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); setMode(b.dataset.m); }));
+  const btn = (n) => send({ t: "b", n });
+
+  // --- visuals: glow under the finger, fading trail, tap ripples, swipe chevrons and the scroll ring
+  const ACC = "59,108,255";
+  const fx = { trail: [], ripples: [], arrows: [], finger: null, ring: 0, ringFlash: 0, running: false };
+  function sizeCanvas() {
+    const r = pad.getBoundingClientRect(), d = devicePixelRatio || 1;
+    cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); cx2.setTransform(d, 0, 0, d, 0, 0);
+    if (mode === "circle" && !fx.running) drawIdleRing();
+  }
+  addEventListener("resize", sizeCanvas);
+  const local = (x, y) => { const r = pad.getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
+  const dims = () => [cv.width / (devicePixelRatio || 1), cv.height / (devicePixelRatio || 1)];
+  function kick() { if (!fx.running) { fx.running = true; requestAnimationFrame(draw); } }
+  function ring(alpha) {
+    const [w, h] = dims(), R = Math.min(w, h) * 0.3;
+    cx2.lineWidth = 2; cx2.strokeStyle = "rgba(" + ACC + "," + alpha + ")";
+    cx2.beginPath(); cx2.arc(w / 2, h / 2, R, 0, Math.PI * 2); cx2.stroke();
+    return [w / 2, h / 2, R];
+  }
+  function drawIdleRing() { const [w, h] = dims(); cx2.clearRect(0, 0, w, h); ring(0.2); }
+  function draw() {
+    const [w, h] = dims(), now = performance.now();
+    cx2.clearRect(0, 0, w, h);
+    let busy = false;
+    if (mode === "circle") {
+      const [mx, my, R] = ring(0.2 + fx.ringFlash * 0.5);
+      if (fx.finger) { cx2.fillStyle = "rgba(" + ACC + ",0.95)"; cx2.beginPath(); cx2.arc(mx + Math.cos(fx.ring) * R, my + Math.sin(fx.ring) * R, 5, 0, Math.PI * 2); cx2.fill(); }
+      if (fx.ringFlash > 0.01) { fx.ringFlash *= 0.85; busy = true; }
+    }
+    fx.trail = fx.trail.filter((p) => now - p.t < 260);
+    if (fx.trail.length > 1) {
+      cx2.lineCap = "round"; cx2.lineJoin = "round";
+      for (let i = 1; i < fx.trail.length; i++) {
+        const a = fx.trail[i - 1], b = fx.trail[i], k = 1 - (now - b.t) / 260;
+        cx2.strokeStyle = "rgba(" + ACC + "," + (0.45 * k) + ")"; cx2.lineWidth = 2 + 6 * k;
+        cx2.beginPath(); cx2.moveTo(a.x, a.y); cx2.lineTo(b.x, b.y); cx2.stroke();
+      }
+      busy = true;
+    }
+    if (fx.finger) {
+      const f = fx.finger, gr = cx2.createRadialGradient(f.x, f.y, 0, f.x, f.y, 46);
+      gr.addColorStop(0, shiftHeld ? "rgba(229,168,59,0.35)" : "rgba(" + ACC + ",0.32)"); gr.addColorStop(1, "rgba(" + ACC + ",0)");
+      cx2.fillStyle = gr; cx2.beginPath(); cx2.arc(f.x, f.y, 46, 0, Math.PI * 2); cx2.fill(); busy = true;
+    }
+    fx.ripples = fx.ripples.filter((r) => now - r.t < 380);
+    for (const r of fx.ripples) {
+      const k = (now - r.t) / 380; cx2.strokeStyle = (r.c || "rgba(" + ACC + ",") + (0.6 * (1 - k)) + ")"; cx2.lineWidth = 2;
+      cx2.beginPath(); cx2.arc(r.x, r.y, 8 + 34 * k, 0, Math.PI * 2); cx2.stroke(); busy = true;
+    }
+    fx.arrows = fx.arrows.filter((a) => now - a.t < 320);
+    for (const a of fx.arrows) {
+      const k = (now - a.t) / 320, s = 22;
+      cx2.strokeStyle = "rgba(216,220,230," + (0.8 * (1 - k)) + ")"; cx2.lineWidth = 4; cx2.lineCap = "round";
+      cx2.save(); cx2.translate(w / 2 + a.dx * 40 * k, h / 2 + a.dy * 40 * k); cx2.rotate(Math.atan2(a.dy, a.dx));
+      cx2.beginPath(); cx2.moveTo(-s / 2, -s); cx2.lineTo(s / 2, 0); cx2.lineTo(-s / 2, s); cx2.stroke(); cx2.restore(); busy = true;
+    }
+    if (busy) requestAnimationFrame(draw);
+    else { fx.running = false; cx2.clearRect(0, 0, w, h); if (mode === "circle") drawIdleRing(); }
+  }
+  const ripple = (x, y, c) => { const p = local(x, y); fx.ripples.push({ x: p.x, y: p.y, t: performance.now(), c }); kick(); };
+  const arrow = (dir) => { const d = { UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] }[dir]; fx.arrows.push({ dx: d[0], dy: d[1], t: performance.now() }); kick(); };
+
+  // --- CH+ / CH− held = scroll while sliding (the full-screen view sends them as keys)
+  let shiftHeld = null;
+  function chKey(e, down) {
+    if (e.key !== "ChannelUp" && e.key !== "ChannelDown") return false;
+    const now = performance.now();
+    if (down) { if (!shiftHeld) { shiftHeld = { key: e.key, t0: now, used: false }; pad.classList.add("shift"); } shiftHeld.last = now; }
+    else if (shiftHeld) {
+      if (!shiftHeld.used && now - shiftHeld.t0 < 400) send({ t: "s", dx: 0, dy: e.key === "ChannelUp" ? 3 * NOTCH : -3 * NOTCH });
+      shiftHeld = null; pad.classList.remove("shift");
+    }
+    e.preventDefault(); return true;
+  }
+  setInterval(() => { if (shiftHeld && performance.now() - shiftHeld.last > 700) { shiftHeld = null; pad.classList.remove("shift"); } }, 200);
+
+  // --- the gesture engine
+  let g = null, lastTapAt = 0, tapTimer = null;
+  const turn = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  pad.addEventListener("pointerdown", (e) => {
+    if (g) return;
+    e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (_) {}
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), travel: 0, held: false,
+      dir: null, turned: 0, swipe: null, lastMove: performance.now() };
+    pad.classList.add("active"); fx.finger = local(e.clientX, e.clientY); kick();
+    g.holdT = setTimeout(() => {
+      if (!g || g.travel >= TAP_PX || shiftHeld || mode !== "swipe") return;
+      g.held = true; btn("MENU"); ripple(g.x, g.y, "rgba(229,168,59,");
+    }, HOLD_MS);
+  });
+  pad.addEventListener("pointermove", (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    e.preventDefault();
+    const dx = e.clientX - g.x, dy = e.clientY - g.y, now = performance.now();
+    g.x = e.clientX; g.y = e.clientY; g.travel += Math.abs(dx) + Math.abs(dy);
+    const p = local(g.x, g.y); fx.finger = p; fx.trail.push({ x: p.x, y: p.y, t: now }); kick();
+    if (shiftHeld) { shiftHeld.used = true; accS += -dy * SCROLL; return; }
+    if (mode === "pointer") {
+      const v = Math.hypot(dx, dy), f = SENS * (1 + Math.min(v, 40) * ACCEL);
+      accX += dx * f; accY += dy * f;
+    } else if (mode === "circle") {
+      if (Math.hypot(dx, dy) < 1.5) return;
+      const dir = Math.atan2(dy, dx);
+      if (g.dir !== null) g.turned += turn(dir - g.dir);
+      g.dir = dir;
+      const STEP = Math.PI / 7;
+      while (Math.abs(g.turned) >= STEP) {
+        const cw = g.turned > 0; g.turned -= cw ? STEP : -STEP;
+        accS += cw ? -NOTCH : NOTCH; fx.ring += cw ? STEP : -STEP; fx.ringFlash = 1;
+      }
+    } else if (mode === "swipe") {
+      const tx = g.x - g.x0, ty = g.y - g.y0;
+      if (!g.swipe && Math.hypot(tx, ty) > 40) {
+        g.swipe = Math.abs(tx) > Math.abs(ty) ? (tx > 0 ? "RIGHT" : "LEFT") : (ty > 0 ? "DOWN" : "UP");
+        btn(g.swipe); arrow(g.swipe); g.sx = g.x; g.sy = g.y; g.lastMove = now;
+      } else if (g.swipe) {
+        const along = g.swipe === "RIGHT" ? g.x - g.sx : g.swipe === "LEFT" ? g.sx - g.x : g.swipe === "DOWN" ? g.y - g.sy : g.sy - g.y;
+        if (along > 60) { btn(g.swipe); arrow(g.swipe); g.sx = g.x; g.sy = g.y; }
+        if (Math.abs(dx) + Math.abs(dy) > 1) g.lastMove = now;
+      }
+    }
+  });
+  setInterval(() => {
+    if (!g || mode !== "swipe" || !g.swipe || shiftHeld) return;
+    if (performance.now() - g.lastMove > 400) { btn(g.swipe); arrow(g.swipe); }
+  }, 150);
+  function end(e) {
+    if (!g || e.pointerId !== g.id) return;
+    clearTimeout(g.holdT);
+    const tap = !g.held && performance.now() - g.t0 < TAP_MS && g.travel < TAP_PX && !shiftHeld;
+    if (tap && mode === "pointer") { send({ t: "c" }); ripple(g.x, g.y); }
+    else if (tap && mode === "swipe") {
+      const now = performance.now(), x = g.x, y = g.y;
+      if (now - lastTapAt < 320) { clearTimeout(tapTimer); lastTapAt = 0; btn("BACK"); ripple(x, y, "rgba(229,83,59,"); }
+      else { lastTapAt = now; tapTimer = setTimeout(() => { lastTapAt = 0; btn("ENTER"); ripple(x, y); }, 320); }
+    }
+    g = null; fx.finger = null; kick(); pad.classList.remove("active");
+  }
+  pad.addEventListener("pointerup", end);
+  pad.addEventListener("pointercancel", end);
+  sizeCanvas(); setMode(mode);
   track(document.getElementById("strip"), (dx, dy) => { accS += -dy * SCROLL; });
 
   document.querySelectorAll("button[data-b]").forEach((b) =>
@@ -100,7 +265,8 @@
 
   // Physical d-pad and BACK arrive as keys (see the web view entity's button options).
   const KEYS = { ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", Enter: "ENTER", Escape: "BACK" };
-  addEventListener("keydown", (e) => { const n = KEYS[e.key]; if (n) { send({ t: "b", n }); e.preventDefault(); } });
+  addEventListener("keydown", (e) => { if (chKey(e, true)) return; const n = KEYS[e.key]; if (n) { send({ t: "b", n }); e.preventDefault(); } });
+  addEventListener("keyup", (e) => { chKey(e, false); });
   document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
 })();
 </script>
