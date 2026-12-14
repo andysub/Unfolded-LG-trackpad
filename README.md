@@ -77,6 +77,16 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 - No text input: use the TV's on-screen keyboard, or your LG integration's text entry if it has one.
 - The TV has to be on (or able to wake up over the network) for the trackpad to connect.
 
+## Troubleshooting
+
+- **The pointer jumps back to the middle of the screen.** The TV re-centres its pointer whenever it
+  thinks a new pointer session started, and the LG Magic Remote takes over the pointer when it senses
+  movement. Put the Magic Remote down out of the way; if it persists, restart the Remote 3 (a stuck
+  touch state on the remote once caused this). The trackpad also ignores touch reports that jump
+  further than a finger can move between two events.
+- **Diagnostics.** The integration offers a *TV Trackpad log* sensor (add it like any entity): pointer
+  connection opens/closes with the TV's close code, page connections, and pointer distance per 10 s.
+
 ## Development
 
 ```
