@@ -83,6 +83,7 @@
     el.addEventListener("pointermove", (e) => {
       if (e.pointerId !== id) return;
       const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+      if (Math.hypot(dx, dy) > 90) { if (el.id !== "pad" || mode === "classic") send({ t: "jump", dx: Math.round(dx), dy: Math.round(dy), ev: -1 }); return; }
       travel += Math.abs(dx) + Math.abs(dy);
       onMove(dx, dy); e.preventDefault();
     });
@@ -100,7 +101,7 @@
   // Swipe:   swipe = arrow button (keep going or hold to repeat), tap = OK, double tap = Back, long press = Menu.
   // Circle:  draw circles to scroll, like an iPod click wheel. Clockwise = down.
   // In full screen, holding CH+ or CH− turns sliding into scrolling in every mode; a short press scrolls a step.
-  const HOLD_MS = 550, NOTCH = 40;
+  const HOLD_MS = 550, NOTCH = 40, JUMP_PX = 90;
   const $ = (id) => document.getElementById(id);
   const pad = $("pad"), cv = $("fx"), cx2 = cv.getContext("2d");
   const MODES = ["pointer", "swipe", "circle", "classic"];
@@ -212,7 +213,13 @@
     if (!g || e.pointerId !== g.id) return;
     e.preventDefault();
     const dx = e.clientX - g.x, dy = e.clientY - g.y, now = performance.now();
-    g.x = e.clientX; g.y = e.clientY; g.travel += Math.abs(dx) + Math.abs(dy);
+    g.x = e.clientX; g.y = e.clientY;
+    // Jump guard: a real finger can't travel this far between two events (50 per second). The
+    // remote sometimes reports one bogus position (back at the start) - ignore it, don't move.
+    // A jump straight back to where the touch started (after real travel) is the same glitch.
+    const backToStart = Math.hypot(g.x - g.x0, g.y - g.y0) < 12 && Math.hypot(dx, dy) > 30 && g.travel > 40;
+    if (Math.hypot(dx, dy) > JUMP_PX || backToStart) { send({ t: "jump", dx: Math.round(dx), dy: Math.round(dy), ev: g.n || 0 }); return; }
+    g.n = (g.n || 0) + 1; g.travel += Math.abs(dx) + Math.abs(dy);
     const p = local(g.x, g.y); fx.finger = p; fx.trail.push({ x: p.x, y: p.y, t: now }); kick();
     if (shiftHeld) { shiftHeld.used = true; accS += -dy * SCROLL; return; }
     if (mode === "pointer") {

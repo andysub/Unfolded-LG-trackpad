@@ -212,6 +212,7 @@ wss.on("connection", (ws) => {
     else if (m.t === "c") tv.click();
     else if (m.t === "s") tv.scroll(clamp(m.dx || 0), clamp(m.dy));
     else if (m.t === "b" && ALLOWED_BUTTONS.has(m.n)) tv.button(m.n);
+    else if (m.t === "jump") evlog("jump ignored", Math.round(Number(m.dx) || 0) + "," + Math.round(Number(m.dy) || 0), "after", Number(m.ev) || 0, "events");
   });
   ws.on("close", () => { clients.delete(ws); evlog("page closed"); });
 });
