@@ -33,7 +33,7 @@
 <body>
 <div id="app">
   <div id="status"><span id="dot" class="wait"></span><span id="stxt">Connecting…</span>
-    <span id="modes"><button data-m="pointer">Pointer</button><button data-m="swipe">Swipe</button><button data-m="circle">Circle</button></span></div>
+    <span id="modes"><button data-m="pointer">Pointer</button><button data-m="swipe">Swipe</button><button data-m="circle">Circle</button><button data-m="classic">Classic</button></span></div>
   <div id="main">
     <div id="pad"><canvas id="fx"></canvas><div id="hint">Slide to move · tap to click</div></div>
     <div id="strip" title="Scroll"></div>
@@ -103,10 +103,11 @@
   const HOLD_MS = 550, NOTCH = 40;
   const $ = (id) => document.getElementById(id);
   const pad = $("pad"), cv = $("fx"), cx2 = cv.getContext("2d");
-  const MODES = ["pointer", "swipe", "circle"];
+  const MODES = ["pointer", "swipe", "circle", "classic"];
   const HINTS = { pointer: "Slide to move · tap to click",
     swipe: "Swipe for arrows · hold to repeat · tap = OK · double tap = Back",
-    circle: "Draw circles to scroll · clockwise = down" };
+    circle: "Draw circles to scroll · clockwise = down",
+    classic: "Classic (0.1.0 pointer code) · slide to move · tap to click" };
   let mode = "pointer";
   try { const m = localStorage.getItem("tv_mode"); if (MODES.includes(m)) mode = m; } catch (_) {}
   function setMode(m) {
@@ -197,7 +198,7 @@
   let g = null, lastTapAt = 0, tapTimer = null;
   const turn = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   pad.addEventListener("pointerdown", (e) => {
-    if (g) return;
+    if (g || mode === "classic") return;
     e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (_) {}
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), travel: 0, held: false,
       dir: null, turned: 0, swipe: null, lastMove: performance.now() };
@@ -257,6 +258,12 @@
   }
   pad.addEventListener("pointerup", end);
   pad.addEventListener("pointercancel", end);
+  // Classic: the pointer code of version 0.1.0, unchanged, for comparison.
+  track(pad, (dx, dy) => {
+    if (mode !== "classic") return;
+    const v = Math.hypot(dx, dy), f = SENS * (1 + Math.min(v, 40) * ACCEL);
+    accX += dx * f; accY += dy * f;
+  }, () => { if (mode === "classic") send({ t: "c" }); });
   sizeCanvas(); setMode(mode);
   track(document.getElementById("strip"), (dx, dy) => { accS += -dy * SCROLL; });
 

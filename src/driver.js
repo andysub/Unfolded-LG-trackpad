@@ -153,7 +153,7 @@ class LgTv {
       this.pointer.send(msg);
     } catch (e) { setStatus("error: " + e.message); }
   }
-  move(dx, dy) { if (dx || dy) { movesSent++; return this.send(`type:move\ndx:${dx}\ndy:${dy}\ndown:0\n\n`); } }
+  move(dx, dy) { if (dx || dy) { movesSent++; sumX += dx; sumY += dy; absX += Math.abs(dx); return this.send(`type:move\ndx:${dx}\ndy:${dy}\ndown:0\n\n`); } }
   click() { return this.send("type:click\n\n"); }
   scroll(dx, dy) { return this.send(`type:scroll\ndx:${dx}\ndy:${dy}\n\n`); }
   button(name) { return this.send(`type:button\nname:${name}\n\n`); }
@@ -164,14 +164,15 @@ const tv = new LgTv();
 // A short log kept by the integration (the "TV Trackpad log" sensor): pointer connection opens and
 // closes (with the TV's close code), page connections and moves per second, to find out why the TV
 // pointer jumps back to the centre (the TV re-centres it for every new pointer session).
-const evLines = []; let movesSent = 0, ptrOpened = 0;
+const evLines = []; let movesSent = 0, ptrOpened = 0, sumX = 0, sumY = 0, absX = 0;
 function evlog(...a) {
   const t = new Date().toTimeString().slice(0, 8);
   evLines.unshift(t + " " + a.join(" ")); evLines.length = Math.min(evLines.length, 16);
   LOG("ev", a.join(" "));
   try { driver.updateEntityAttributes("tv_trackpad_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ").slice(0, 1500) }); } catch (_) {}
 }
-setInterval(() => { if (movesSent) { evlog("moves/10s:", movesSent); movesSent = 0; } }, 10000);
+// net and total horizontal distance: if net is near 0 while total is large, the moves cancel out
+setInterval(() => { if (movesSent) { evlog("moves/10s:", movesSent, "net", sumX + "," + sumY, "total x", absX); movesSent = 0; sumX = sumY = absX = 0; } }, 10000);
 
 // ---------------------------------------------------------------- page server
 const clients = new Set();
