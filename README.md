@@ -11,7 +11,13 @@ web browsers, app stores and the apps that are painful with a d-pad.
 
 ## Features
 
-- **Trackpad** – slide to move (with pointer acceleration), tap to click.
+- **Three modes**, switched at the top right and remembered:
+  - **Pointer** – slide to move the TV pointer (with acceleration), tap to click.
+  - **Swipe** – swipe for the arrow buttons (keep sliding or rest your finger to repeat), tap = OK,
+    double tap = Back, long press = Menu. Like a Siri Remote or a Harmony gesture pad.
+  - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
+- **Hold CH+ or CH− and slide** to scroll in any mode (full-screen view); a short press scrolls a step.
+- Subtle visuals: a glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring.
 - **Scroll strip** on the right edge.
 - **Quick buttons** – Back, Home, OK, Menu.
 - **Physical buttons** – in the full-screen view the d-pad and OK act as the TV's arrows and OK.
@@ -70,6 +76,16 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 - No click-and-drag (the TV's pointer socket only offers clicks).
 - No text input: use the TV's on-screen keyboard, or your LG integration's text entry if it has one.
 - The TV has to be on (or able to wake up over the network) for the trackpad to connect.
+
+## Troubleshooting
+
+- **The pointer jumps back to the middle of the screen.** The TV re-centres its pointer whenever it
+  thinks a new pointer session started, and the LG Magic Remote takes over the pointer when it senses
+  movement. Put the Magic Remote down out of the way; if it persists, restart the Remote 3 (a stuck
+  touch state on the remote once caused this). The trackpad also ignores touch reports that jump
+  further than a finger can move between two events.
+- **Diagnostics.** The integration offers a *TV Trackpad log* sensor (add it like any entity): pointer
+  connection opens/closes with the TV's close code, page connections, and pointer distance per 10 s.
 
 ## Development
 
