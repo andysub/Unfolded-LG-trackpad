@@ -207,6 +207,7 @@ wss.on("connection", (ws) => {
   tv.ensure().catch((e) => setStatus("error: " + e.message));
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
+    if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
     const clamp = (v) => Math.max(-127, Math.min(127, Math.round(Number(v) || 0)));
     if (m.t === "m") tv.move(clamp(m.dx), clamp(m.dy));
     else if (m.t === "c") tv.click();
