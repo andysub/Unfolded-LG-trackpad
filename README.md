@@ -21,7 +21,8 @@ web browsers, app stores and the apps that are painful with a d-pad.
 - **Scroll strip** on the right edge.
 - **Quick buttons** – Back, Home, OK, Menu.
 - **Physical buttons** – in the full-screen view the d-pad and OK act as the TV's arrows and OK.
-- Connection status at the top (connected / connecting / TV not reachable).
+- Connection status at the top; the pad turns red with "Reconnecting…" while it isn't connected, and
+  reconnects within a second after the remote wakes up.
 - Reconnects by itself when the TV wakes up.
 
 ## Requirements
@@ -79,11 +80,12 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 ## Troubleshooting
 
-- **The pointer jumps back to the middle of the screen.** The TV re-centres its pointer whenever it
-  thinks a new pointer session started, and the LG Magic Remote takes over the pointer when it senses
-  movement. Put the Magic Remote down out of the way; if it persists, restart the Remote 3 (a stuck
-  touch state on the remote once caused this). The trackpad also ignores touch reports that jump
-  further than a finger can move between two events.
+- **The pad is red.** The page has lost its link to the integration (for example right after the remote
+  woke up) or the TV isn't reachable – the status line says which. It reconnects by itself.
+- **The cursor barely moves or stays in a small box in the middle, but OK / Home still work.** The TV's
+  pointer has got stuck: the TV accepts the moves but keeps re-centring them, sometimes showing a second
+  cursor. Turning the TV off and on doesn't help (it only goes to standby); unplug it for 30 seconds. The
+  LG Magic Remote taking over the pointer can look similar – put it down out of the way.
 - **Diagnostics.** The integration offers a *TV Trackpad log* sensor (add it like any entity): pointer
   connection opens/closes with the TV's close code, page connections, and pointer distance per 10 s.
 

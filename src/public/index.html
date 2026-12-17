@@ -13,6 +13,10 @@
   #status { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:13px; height:20px; }
   #dot { width:8px; height:8px; border-radius:50%; background:#666; }
   #dot.ok { background:#3ccf7a; } #dot.wait { background:#e5a83b; } #dot.err { background:#e5533b; }
+  /* not connected: the whole pad turns red until the link is back */
+  body.offline { --accent:#e5533b; }
+  body.offline #pad, body.offline #strip { background-color:#1c1114; border-color:rgba(229,83,59,.55); }
+  body.offline #status { color:#ff8a78; } body.offline #dot { background:#e5533b; } body.offline #modes button.on { background:#3a1518; }
   #main { flex:1; display:flex; gap:10px; min-height:0; }
   #pad, #strip { background:var(--pad); border:1px solid var(--line); border-radius:18px; touch-action:none; position:relative; }
   #pad { flex:1; background-image:radial-gradient(var(--line) 1px, transparent 1px); background-size:22px 22px; }
@@ -51,16 +55,42 @@
   let ws = null, accX = 0, accY = 0, accS = 0;
   const dot = document.getElementById("dot"), stxt = document.getElementById("stxt");
 
+  // Link health. Not connected (page <-> integration, or the TV) turns the pad red with what is
+  // wrong. A heartbeat catches a link that died while the remote slept: no answer within 3.5 s
+  // and the page reconnects at once instead of dropping moves into a dead socket.
+  let offT = null, lastPong = 0;
+  function setOffline(on) { document.body.classList.toggle("offline", on); ACC = on ? "229,83,59" : "59,108,255"; try { kick(); } catch (_) {} }
+  function link(ok, now) {
+    clearTimeout(offT);
+    if (ok) setOffline(false); else if (now) setOffline(true); else offT = setTimeout(() => setOffline(true), 800);
+  }
   function status(s) {
-    stxt.textContent = s === "connected" ? "TV connected" : s === "connecting" ? "Connecting to TV…" :
-      s.startsWith("error") ? "TV not reachable – is it on?" : s === "disconnected" ? "Reconnecting…" : s;
-    dot.className = s === "connected" ? "ok" : s.startsWith("error") ? "err" : "wait";
+    const ok = s === "connected", err = s.startsWith("error");
+    stxt.textContent = ok ? "TV connected" : s === "connecting" ? "Connecting to TV…" :
+      err ? "TV not reachable – is it on?" : s === "disconnected" ? "Reconnecting…" : s;
+    dot.className = ok ? "ok" : err ? "err" : "wait";
+    link(ok, err);
   }
   function connect() {
-    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
-    ws.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.t === "status") status(m.s); } catch (_) {} };
-    ws.onclose = () => { status("disconnected"); setTimeout(connect, 1000); };
+    const sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    ws = sock; lastPong = performance.now();
+    sock.onmessage = (e) => { lastPong = performance.now(); try { const m = JSON.parse(e.data); if (m.t === "status") status(m.s); } catch (_) {} };
+    sock.onclose = () => { if (ws !== sock) return; status("disconnected"); setTimeout(connect, 1000); };
   }
+  function reconnectNow() {
+    const old = ws; ws = null; status("disconnected");
+    if (old) { old.onclose = null; old.onmessage = null; try { old.close(); } catch (_) {} }
+    connect();
+  }
+  setInterval(() => {
+    if (!ws || ws.readyState !== 1) return;
+    if (performance.now() - lastPong > 3500) { reconnectNow(); return; }
+    try { ws.send('{"t":"ping"}'); } catch (_) {}
+  }, 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !ws || ws.readyState !== 1) return;
+    lastPong = Math.min(lastPong, performance.now() - 2500); try { ws.send('{"t":"ping"}'); } catch (_) {}
+  });
   const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   connect();
 
@@ -120,7 +150,7 @@
   const btn = (n) => send({ t: "b", n });
 
   // --- visuals: glow under the finger, fading trail, tap ripples, swipe chevrons and the scroll ring
-  const ACC = "59,108,255";
+  let ACC = "59,108,255";
   const fx = { trail: [], ripples: [], arrows: [], finger: null, ring: 0, ringFlash: 0, running: false };
   function sizeCanvas() {
     const r = pad.getBoundingClientRect(), d = devicePixelRatio || 1;
