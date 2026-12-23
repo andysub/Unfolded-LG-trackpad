@@ -83,10 +83,14 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 - **The pad is red.** The page has lost its link to the integration (for example right after the remote
   woke up) or the TV isn't reachable – the status line says which. It reconnects by itself.
-- **The cursor barely moves or stays in a small box in the middle, but OK / Home still work.** The TV's
-  pointer has got stuck: the TV accepts the moves but keeps re-centring them, sometimes showing a second
-  cursor. Turning the TV off and on doesn't help (it only goes to standby); unplug it for 30 seconds. The
-  LG Magic Remote taking over the pointer can look similar – put it down out of the way.
+- **The cursor stays in a small box in the middle, but OK / Home still work.** This is a fault in LG's TV
+  software, not in the trackpad: the TV accepts the moves but keeps pulling its pointer back to the centre,
+  and the touchpad in LG's own ThinQ app can get stuck the same way. Seen on a G4;
+  [C3 and C5 owners report it too](https://github.com/michalowskil/lovelace-touchpad-card/issues/7).
+  - Unplug the TV for 30 seconds. Standby isn't enough. The fault can come back later.
+  - With **Quick Start** turned off on the TV, turning it off for a moment is reported to be enough.
+  - Not sure it's this? Try the touchpad in the ThinQ app. If that is stuck too, it's the TV; please
+    report it to LG.
 - **Diagnostics.** The integration offers a *TV Trackpad log* sensor (add it like any entity): pointer
   connection opens/closes with the TV's close code, page connections, and pointer distance per 10 s. It survives restarts.
 
