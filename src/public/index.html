@@ -67,7 +67,9 @@
   function status(s) {
     const ok = s === "connected", err = s.startsWith("error");
     stxt.textContent = ok ? "TV connected" : s === "connecting" ? "Connecting to TV…" :
-      err ? "TV not reachable – is it on?" : s === "disconnected" ? "Reconnecting…" : s;
+      s === "error: not paired" ? "Run the integration's setup first" :
+      err ? "TV not reachable – is it on?" : s === "disconnected" ? "Reconnecting…" :
+      s === "prompt" ? "Allow the connection on the TV" : s;
     dot.className = ok ? "ok" : err ? "err" : "wait";
     link(ok, err);
   }
@@ -94,14 +96,16 @@
   const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   connect();
 
-  // Movement is accumulated and flushed once per frame (about 60 Hz).
+  // Movement is accumulated and flushed once per frame (about 60 Hz). A frame is only asked for when
+  // something moved, so an idle page does no work.
+  let flushing = false;
+  const moved = () => { if (!flushing) { flushing = true; requestAnimationFrame(flush); } };
   function flush() {
+    flushing = false;
     const dx = Math.trunc(accX), dy = Math.trunc(accY), ds = Math.trunc(accS);
     if (dx || dy) { send({ t: "m", dx, dy }); accX -= dx; accY -= dy; }
     if (ds) { send({ t: "s", dx: 0, dy: ds }); accS -= ds; }
-    requestAnimationFrame(flush);
   }
-  requestAnimationFrame(flush);
 
   function track(el, onMove, onTap) {
     let id = null, lx = 0, ly = 0, t0 = 0, travel = 0;
@@ -250,10 +254,10 @@
     if (Math.hypot(dx, dy) > JUMP_PX || backToStart) { send({ t: "jump", dx: Math.round(dx), dy: Math.round(dy), ev: g.n || 0 }); return; }
     g.n = (g.n || 0) + 1; g.travel += Math.abs(dx) + Math.abs(dy);
     const p = local(g.x, g.y); fx.finger = p; fx.trail.push({ x: p.x, y: p.y, t: now }); kick();
-    if (shiftHeld) { shiftHeld.used = true; accS += -dy * SCROLL; return; }
+    if (shiftHeld) { shiftHeld.used = true; accS += -dy * SCROLL; moved(); return; }
     if (mode === "pointer") {
       const v = Math.hypot(dx, dy), f = SENS * (1 + Math.min(v, 40) * ACCEL);
-      accX += dx * f; accY += dy * f;
+      accX += dx * f; accY += dy * f; moved();
     } else if (mode === "circle") {
       if (Math.hypot(dx, dy) < 1.5) return;
       const dir = Math.atan2(dy, dx);
@@ -262,7 +266,7 @@
       const STEP = Math.PI / 7;
       while (Math.abs(g.turned) >= STEP) {
         const cw = g.turned > 0; g.turned -= cw ? STEP : -STEP;
-        accS += cw ? -NOTCH : NOTCH; fx.ring += cw ? STEP : -STEP; fx.ringFlash = 1;
+        accS += cw ? -NOTCH : NOTCH; moved(); fx.ring += cw ? STEP : -STEP; fx.ringFlash = 1;
       }
     } else if (mode === "swipe") {
       const tx = g.x - g.x0, ty = g.y - g.y0;
@@ -295,7 +299,7 @@
   pad.addEventListener("pointerup", end);
   pad.addEventListener("pointercancel", end);
   sizeCanvas(); setMode(mode);
-  track(document.getElementById("strip"), (dx, dy) => { accS += -dy * SCROLL; });
+  track(document.getElementById("strip"), (dx, dy) => { accS += -dy * SCROLL; moved(); });
 
   document.querySelectorAll("button[data-b]").forEach((b) =>
     b.addEventListener("click", () => send({ t: "b", n: b.dataset.b })));

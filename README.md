@@ -20,15 +20,16 @@ web browsers, app stores and the apps that are painful with a d-pad.
 - Subtle visuals: a glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring.
 - **Scroll strip** on the right edge.
 - **Quick buttons** – Back, Home, OK, Menu.
-- **Physical buttons** – in the full-screen view the d-pad and OK act as the TV's arrows and OK.
+- **Physical buttons** – in the full-screen view the d-pad and OK act as the TV's arrows and OK,
+  and the volume keys keep working as in your activity.
 - Connection status at the top; the pad turns red with "Reconnecting…" while it isn't connected, and
   reconnects within a second after the remote wakes up.
-- Reconnects by itself when the TV wakes up.
+- Reconnects by itself while the trackpad is open, also after the TV was off, unplugged or lost its network.
 
 ## Requirements
 
 - Unfolded Circle **Remote 3** with firmware that supports **web views** and custom integrations
-  (tested on firmware 2.14 beta).
+  (tested on firmware 2.14 and 2.15 beta).
 - An **LG webOS TV** on the same network (tested on a 2024 OLED, webOS 24). Give it a fixed IP address
   in your router.
 - Network control allowed on the TV. It's on by default on most models; if pairing fails, look for
@@ -64,8 +65,8 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 ```
 
 - The page runs inside the remote's web view and talks to the integration over a WebSocket on port
-  10777. Every request must carry a random cookie created at install, so other devices on the network
-  can't use it.
+  10777. It only listens on the remote itself, and every request must carry a random cookie created
+  at install.
 - The integration pairs with the TV once (the TV's prompt) and stores the client key it hands out.
 - It then asks the TV for its **pointer input socket** (`ssap://com.webos.service.networkinput/getPointerInputSocket`)
   and sends `move`, `click`, `scroll` and `button` messages over it – the same channel the LG ThinQ app uses.
@@ -82,12 +83,16 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 - **The pad is red.** The page has lost its link to the integration (for example right after the remote
   woke up) or the TV isn't reachable – the status line says which. It reconnects by itself.
-- **The cursor barely moves or stays in a small box in the middle, but OK / Home still work.** The TV's
-  pointer has got stuck: the TV accepts the moves but keeps re-centring them, sometimes showing a second
-  cursor. Turning the TV off and on doesn't help (it only goes to standby); unplug it for 30 seconds. The
-  LG Magic Remote taking over the pointer can look similar – put it down out of the way.
+- **The cursor stays in a small box in the middle, but OK / Home still work.** This is a fault in LG's TV
+  software, not in the trackpad: the TV accepts the moves but keeps pulling its pointer back to the centre,
+  and the touchpad in LG's own ThinQ app can get stuck the same way. Seen on a G4;
+  [C3 and C5 owners report it too](https://github.com/michalowskil/lovelace-touchpad-card/issues/7).
+  - Unplug the TV for 30 seconds. Standby isn't enough. The fault can come back later.
+  - With **Quick Start** turned off on the TV, turning it off for a moment is reported to be enough.
+  - Not sure it's this? Try the touchpad in the ThinQ app. If that is stuck too, it's the TV; please
+    report it to LG.
 - **Diagnostics.** The integration offers a *TV Trackpad log* sensor (add it like any entity): pointer
-  connection opens/closes with the TV's close code, page connections, and pointer distance per 10 s.
+  connection opens/closes with the TV's close code, page connections, and pointer distance per 10 s. It survives restarts.
 
 ## Development
 

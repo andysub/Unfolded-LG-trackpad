@@ -69,35 +69,51 @@ function openWs(url) {
   });
 }
 
+// Page open but no link: try again after these pauses (the last one repeats).
+const RETRY_MS = [1000, 2000, 3000, 5000, 10000];
+const BEAT_MS = 2000, DEAD_MS = 6000;
+
 class LgTv {
-  constructor() { this.main = null; this.pointer = null; this.connecting = null; this.reqId = 1; this.pending = new Map(); this.status = "idle"; }
+  constructor() {
+    this.main = null; this.pointer = null; this.connecting = null; this.reqId = 1; this.status = "idle";
+    this.gen = 0;            // goes up when the link is dropped on purpose, so an attempt still running gives up
+    this.tries = 0; this.lastTry = 0; this.retryT = null;
+    this.asked = false;      // the TV asked for permission and didn't get it: don't keep asking by ourselves
+  }
+  get ready() { return !!this.pointer && this.pointer.readyState === WebSocket.OPEN; }
 
   async connectMain(ip) {
     let ws;
     try { ws = await openWs(`wss://${ip}:3001`); } catch (e) { LOG("wss failed:", e.message); ws = await openWs(`ws://${ip}:3000`); }
+    ws.waiting = new Map(); ws.heard = Date.now();
+    ws.on("pong", () => { ws.heard = Date.now(); ws.pongs = true; });
     ws.on("message", (data) => {
+      ws.heard = Date.now();
       let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
-      const p = this.pending.get(m.id);
+      const p = ws.waiting.get(m.id);
       if (p) p(m);
     });
-    ws.on("close", (code) => { evlog("main connection closed", code); if (this.main === ws) { this.main = null; this.pointer = null; setStatus("disconnected"); } });
+    ws.on("close", (code) => {
+      if (this.main !== ws) return;
+      evlog("main connection closed", code); this.drop(); this.lost();
+    });
     ws.on("error", () => {});
     return ws;
   }
 
-  waitFor(id, timeoutMs, accept) {
+  waitFor(ws, id, timeoutMs, accept) {
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => { this.pending.delete(id); reject(new Error("timeout waiting for " + id)); }, timeoutMs);
-      this.pending.set(id, (m) => {
-        if (accept && !accept(m)) return;
-        clearTimeout(t); this.pending.delete(id); resolve(m);
-      });
+      const done = (fn, v) => { clearTimeout(t); ws.waiting.delete(id); ws.off("close", gone); fn(v); };
+      const gone = () => done(reject, new Error("connection closed"));
+      const t = setTimeout(() => done(reject, new Error("timeout waiting for " + id)), timeoutMs);
+      ws.once("close", gone);
+      ws.waiting.set(id, (m) => { if (!accept || accept(m)) done(resolve, m); });
     });
   }
 
   async register(ws, key, onPrompt) {
     for (const signed of [true, false]) {
-      const waiter = this.waitFor("register_0", 60000, (m) => m.type !== "response" || m.payload?.pairingType !== "PROMPT"
+      const waiter = this.waitFor(ws, "register_0", 60000, (m) => m.type !== "response" || m.payload?.pairingType !== "PROMPT"
         ? true : (onPrompt && onPrompt(), false));
       ws.send(JSON.stringify(registrationMsg(signed, key)));
       const r = await waiter;
@@ -108,69 +124,138 @@ class LgTv {
   }
 
   async request(uri, payload = {}) {
-    const id = "req_" + this.reqId++;
-    const w = this.waitFor(id, 5000);
-    this.main.send(JSON.stringify({ id, type: "request", uri: "ssap://" + uri, payload }));
+    const id = "req_" + this.reqId++, ws = this.main;
+    const w = this.waitFor(ws, id, 5000);
+    ws.send(JSON.stringify({ id, type: "request", uri: "ssap://" + uri, payload }));
     const r = await w;
     if (r.type === "error") throw new Error(r.error);
     return r.payload || {};
   }
 
-  async pair(ip, onPrompt) {
+  // Connects and registers. The caller decides what to do with the connection.
+  async pair(ip, key, onPrompt) {
     const ws = await this.connectMain(ip);
-    try {
-      const key = await this.register(ws, cfg.client_key || undefined, onPrompt);
-      this.main = ws;
-      return key;
-    } catch (e) { ws.close(); throw e; }
+    try { return { ws, key: await this.register(ws, key || undefined, onPrompt) }; }
+    catch (e) { ws.close(); throw e; }
   }
 
-  async ensure() {
-    if (this.pointer && this.pointer.readyState === WebSocket.OPEN) return;
+  // Lets go of the current connection, if any.
+  drop() {
+    this.gen++;
+    const { main, pointer } = this; this.main = this.pointer = null;
+    for (const s of [pointer, main]) if (s) try { s.terminate(); } catch (_) {}
+  }
+  // A freshly paired TV replaces the one before.
+  adopt(ws) { this.drop(); this.main = ws; this.connecting = null; this.asked = false; this.tries = 0; }
+
+  lost() { setStatus("disconnected"); this.retry(); }
+  retry() {
+    clearTimeout(this.retryT); this.retryT = null;
+    if (!clients.size || this.ready || this.asked) return;
+    const wait = RETRY_MS[Math.min(this.tries, RETRY_MS.length - 1)];
+    this.retryT = setTimeout(() => { this.retryT = null; if (clients.size) this.ensure().catch(() => {}); }, wait);
+  }
+
+  // Makes sure there is a pointer connection. Failures end up in the status and are tried again while a page is open.
+  ensure() {
+    if (this.ready) return Promise.resolve();
     if (this.connecting) return this.connecting;
-    this.connecting = (async () => {
-      if (!cfg.tv_ip || !cfg.client_key) throw new Error("not paired");
-      setStatus("connecting");
-      if (!this.main || this.main.readyState !== WebSocket.OPEN) {
-        evlog("main connection (re)opening");
-        const key = await this.pair(cfg.tv_ip);
-        if (key && key !== cfg.client_key) { cfg.client_key = key; saveCfg(); }
-      }
-      const res = await this.request("com.webos.service.networkinput/getPointerInputSocket");
-      const ptr = await openWs(res.socketPath);
-      ptrOpened++; evlog("pointer socket opened (#" + ptrOpened + ")");
-      ptr.on("close", (code, reason) => { evlog("pointer socket closed", code, String(reason || "").slice(0, 40)); if (this.pointer === ptr) { this.pointer = null; setStatus("disconnected"); } });
-      ptr.on("error", () => {});
-      this.pointer = ptr;
-      setStatus("connected");
-    })().finally(() => { this.connecting = null; });
-    return this.connecting;
+    clearTimeout(this.retryT); this.retryT = null; this.lastTry = Date.now(); this.tries++;
+    const attempt = this.open().then(() => { this.tries = 0; }, (e) => {
+      if (this.connecting === attempt) { this.connecting = null; setStatus("error: " + e.message); this.retry(); }
+      throw e;
+    }).finally(() => { if (this.connecting === attempt) this.connecting = null; });
+    return (this.connecting = attempt);
+  }
+  async open() {
+    const gen = this.gen, stale = () => gen !== this.gen;
+    if (!cfg.tv_ip || !cfg.client_key) { this.asked = true; throw new Error("not paired"); }
+    if (!this.status.startsWith("error")) setStatus("connecting");    // a TV that's off stays "not reachable" between tries
+    if (!this.main || this.main.readyState !== WebSocket.OPEN) {
+      const { ws, key } = await this.pair(cfg.tv_ip, cfg.client_key, () => { this.asked = true; setStatus("prompt"); });
+      if (stale()) { ws.close(); throw new Error("superseded"); }
+      this.main = ws; this.asked = false;
+      if (key && key !== cfg.client_key) { cfg.client_key = key; saveCfg(); }
+    }
+    const res = await this.request("com.webos.service.networkinput/getPointerInputSocket");
+    const ptr = await openWs(res.socketPath);
+    if (gen !== this.gen) { ptr.close(); throw new Error("connection closed"); }
+    ptrOpened++; evlog("pointer socket opened (#" + ptrOpened + ")");
+    ptr.on("close", (code, reason) => {
+      if (this.pointer !== ptr) return;
+      evlog("pointer socket closed", code, String(reason || "").slice(0, 40)); this.pointer = null; this.lost();
+    });
+    ptr.on("error", () => {});
+    this.pointer = ptr; if (this.main) this.main.heard = Date.now();
+    setStatus("connected");
   }
 
-  async send(msg) {
+  // A TV that was unplugged or left the network doesn't close its connections, so ask it for a sign of life.
+  beat() {
+    const ws = this.main;
+    if (!clients.size || !this.ready || !ws) return;
+    if (Date.now() - ws.heard > DEAD_MS) { evlog("TV stopped answering"); this.drop(); this.lost(); return; }
     try {
-      await this.ensure();
-      this.pointer.send(msg);
-    } catch (e) { setStatus("error: " + e.message); }
+      ws.ping();
+      // any answer counts, even an error, in case a TV doesn't answer pings
+      if (!ws.pongs) ws.send(JSON.stringify({ id: "beat", type: "request", uri: "ssap://api/getServiceList" }));
+    } catch (_) {}
   }
-  move(dx, dy) { if (dx || dy) { movesSent++; sumX += dx; sumY += dy; absX += Math.abs(dx); return this.send(`type:move\ndx:${dx}\ndy:${dy}\ndown:0\n\n`); } }
-  click() { return this.send("type:click\n\n"); }
-  scroll(dx, dy) { return this.send(`type:scroll\ndx:${dx}\ndy:${dy}\n\n`); }
-  button(name) { return this.send(`type:button\nname:${name}\n\n`); }
+
+  // Movement, scrolling and clicks are for this moment: without a link they are dropped, not saved up.
+  // A button press may wait up to a second for the link to come back.
+  send(msg, patient) {
+    if (this.ready) { this.pointer.send(msg); return; }
+    if (this.asked) return;
+    const t0 = Date.now();
+    if (!this.connecting && t0 - this.lastTry < 1000) return;
+    this.ensure().then(() => { if (patient && Date.now() - t0 < 1000 && this.ready) this.pointer.send(msg); }, () => {});
+  }
+  move(dx, dy) {
+    if (!dx && !dy) return;
+    if (this.ready) { movesSent++; sumX += dx; sumY += dy; absX += Math.abs(dx); }
+    this.send(`type:move\ndx:${dx}\ndy:${dy}\ndown:0\n\n`);
+  }
+  click() { this.send("type:click\n\n"); }
+  scroll(dx, dy) { this.send(`type:scroll\ndx:${dx}\ndy:${dy}\n\n`); }
+  button(name) { this.send(`type:button\nname:${name}\n\n`, true); }
 }
 const tv = new LgTv();
 
 // ---------------------------------------------------------------- diagnostics log
-// A short log kept by the integration (the "TV Trackpad log" sensor): pointer connection opens and
-// closes (with the TV's close code), page connections and moves per second, to find out why the TV
-// pointer jumps back to the centre (the TV re-centres it for every new pointer session).
-const evLines = []; let movesSent = 0, ptrOpened = 0, sumX = 0, sumY = 0, absX = 0;
+// A log kept by the integration: pointer connection opens and closes (with the TV's close code), page
+// connections and moves per 10 s, to find out why the TV pointer jumps back to the centre (the TV
+// re-centres it for every new pointer session). The "TV Trackpad log" sensor shows the newest 30
+// events plus the last 3 movement lines, which would push everything else out. The last 300 lines are
+// kept in tv_trackpad_log.json, so the log survives restarts.
+const EV_SHOWN = 30, MOVES_SHOWN = 3, EV_KEPT = 300;
+const evLines = [], moveLines = [], evAll = [];
+let movesSent = 0, ptrOpened = 0, sumX = 0, sumY = 0, absX = 0, evSeq = 0, logTimer = null;
+const evText = () => [...evLines, ...moveLines].sort((a, b) => b.n - a.n).map((l) => l.s).join(" | ").slice(0, 4000) || "-";
+const pad2 = (n) => String(n).padStart(2, "0");
 function evlog(...a) {
-  const t = new Date().toTimeString().slice(0, 8);
-  evLines.unshift(t + " " + a.join(" ")); evLines.length = Math.min(evLines.length, 16);
+  const d = new Date(), s = d.toTimeString().slice(0, 8) + " " + a.join(" ");
+  const moves = a[0] === "moves/10s:", list = moves ? moveLines : evLines;
+  list.unshift({ s, n: ++evSeq }); list.length = Math.min(list.length, moves ? MOVES_SHOWN : EV_SHOWN);
+  evAll.unshift(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${s}`); evAll.length = Math.min(evAll.length, EV_KEPT);
+  if (!logTimer) logTimer = setTimeout(saveLog, 30000);
   LOG("ev", a.join(" "));
-  try { driver.updateEntityAttributes("tv_trackpad_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ").slice(0, 1500) }); } catch (_) {}
+  try { driver.updateEntityAttributes("tv_trackpad_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evText() }); } catch (_) {}
 }
+const logFile = () => path.join(driver.getConfigDirPath(), "tv_trackpad_log.json");
+function saveLog() {
+  clearTimeout(logTimer); logTimer = null;
+  try { fs.writeFileSync(logFile(), JSON.stringify(evAll)); } catch (e) { LOG("log not saved", e.message); }
+}
+function loadLog() {
+  try {
+    const l = JSON.parse(fs.readFileSync(logFile(), "utf8")).map(String).slice(0, EV_KEPT);
+    evAll.push(...l);
+    // the sensor carries on with the newest ones, with their date
+    for (const s of l.filter((x) => !x.includes("moves/10s:")).slice(0, 15).reverse()) evLines.unshift({ s: s.slice(5), n: ++evSeq });
+  } catch (_) {}
+}
+for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { saveLog(); process.exit(0); });
 // net and total horizontal distance: if net is near 0 while total is large, the moves cancel out
 setInterval(() => { if (movesSent) { evlog("moves/10s:", movesSent, "net", sumX + "," + sumY, "total x", absX); movesSent = 0; sumX = sumY = absX = 0; } }, 10000);
 
@@ -178,13 +263,15 @@ setInterval(() => { if (movesSent) { evlog("moves/10s:", movesSent, "net", sumX 
 const clients = new Set();
 function setStatus(s) {
   if (tv.status === s) return;
-  tv.status = s; LOG("status", s); evlog("status", s);
+  tv.status = s; evlog("status", s);
   for (const c of clients) { try { c.send(JSON.stringify({ t: "status", s })); } catch (_) {} }
 }
 function authorised(req) {
   const ck = req.headers.cookie || "";
   return ck.split(";").some((p) => p.trim() === "tpk=" + cfg.page_token);
 }
+
+setInterval(() => tv.beat(), BEAT_MS);
 
 const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
 const server = http.createServer((req, res) => {
@@ -204,7 +291,8 @@ const ALLOWED_BUTTONS = new Set(["UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK",
 wss.on("connection", (ws) => {
   clients.add(ws); evlog("page open");
   ws.send(JSON.stringify({ t: "status", s: tv.status }));
-  tv.ensure().catch((e) => setStatus("error: " + e.message));
+  tv.asked = false; tv.tries = 0; if (tv.main) tv.main.heard = Date.now();
+  tv.ensure().catch(() => {});
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
     if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
@@ -222,7 +310,7 @@ wss.on("connection", (ws) => {
 function logEntity() {
   return new uc.Sensor("tv_trackpad_log", { en: "TV Trackpad log" }, {
     deviceClass: uc.SensorDeviceClasses.Custom,
-    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ") || "-" },
+    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evText() },
   });
 }
 function webviewEntity() {
@@ -243,6 +331,8 @@ function webviewEntity() {
         DPAD_MIDDLE: { action: "key", key: "Enter" },
         CHANNEL_UP: { action: "key", key: "ChannelUp" },       // hold CH+ / CH− and slide to scroll
         CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
+        // the volume keys keep doing what the activity gives them (by default they would zoom the page)
+        VOLUME_UP: { action: "pass" }, VOLUME_DOWN: { action: "pass" }, MUTE: { action: "pass" },
         // BACK is left alone so it still closes the full-screen view.
       },
     },
@@ -253,11 +343,12 @@ async function setupHandler(msg) {
   if (msg instanceof uc.DriverSetupRequest) {
     const ip = (msg.setupData.tv_ip || "").trim();
     if (!ip) return new uc.SetupError("OTHER");
-    cfg.tv_ip = ip; saveCfg();
     try {
       LOG("pairing with", ip);
-      const key = await tv.pair(ip, () => LOG("waiting for the user to accept on the TV"));
-      cfg.client_key = key; saveCfg();
+      const { ws, key } = await tv.pair(ip, ip === cfg.tv_ip ? cfg.client_key : "", () => LOG("waiting for the user to accept on the TV"));
+      // only a TV that really answered replaces the one that was set up before
+      cfg.tv_ip = ip; cfg.client_key = key; saveCfg();
+      tv.adopt(ws); if (clients.size) tv.ensure().catch(() => {});
       driver.clearAvailableEntities();
       driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(logEntity());
       return new uc.SetupComplete();
@@ -270,8 +361,11 @@ async function setupHandler(msg) {
 }
 
 loadCfg();
+loadLog();
 driver.init(path.join(__dirname, "driver.json"), setupHandler);
 if (cfg.client_key) { driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(logEntity()); }
 driver.on(uc.Events.Connect, async () => { await driver.setDeviceState(uc.DeviceStates.Connected); });
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });
-server.listen(PAGE_PORT, "0.0.0.0", () => LOG("trackpad page on port", PAGE_PORT));
+evlog("started", JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).version);
+// only the remote's own web view needs the page
+server.listen(PAGE_PORT, PAGE_HOST, () => LOG("trackpad page on port", PAGE_PORT));
