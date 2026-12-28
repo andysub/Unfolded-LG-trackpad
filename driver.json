@@ -1,24 +1,58 @@
 {
   "driver_id": "tv_trackpad",
-  "version": "1.4.0",
+  "version": "1.5.3",
   "min_core_api": "0.20.0",
-  "name": { "en": "LG TV Trackpad" },
-  "description": { "en": "Swipe trackpad on the remote's screen that moves the LG webOS TV's Magic Remote pointer." },
-  "developer": { "name": "Andy", "url": "https://github.com/andysub" },
+  "name": {
+    "en": "LG TV Trackpad"
+  },
+  "description": {
+    "en": "Swipe trackpad on the remote's screen that moves the LG webOS TV's Magic Remote pointer."
+  },
+  "developer": {
+    "name": "Andy",
+    "url": "https://github.com/andysub"
+  },
   "home_page": "https://github.com/andysub/Unfolded-LG-trackpad",
   "release_date": "2026-12-28",
   "setup_data_schema": {
-    "title": { "en": "LG TV" },
+    "title": {
+      "en": "LG TV"
+    },
     "settings": [
       {
         "id": "info",
-        "label": { "en": "Pairing" },
-        "field": { "label": { "value": { "en": "Enter the TV's IP address. Make sure the TV is on: it will ask you to allow the connection - accept it with the TV remote." } } }
+        "label": {
+          "en": "Before you start"
+        },
+        "field": {
+          "label": {
+            "value": {
+              "en": "Turn the TV on. It asks whether to allow the connection: accept it with the TV's own remote. Already paired? Leave the address empty to only change the page."
+            }
+          }
+        }
       },
       {
         "id": "tv_ip",
-        "label": { "en": "TV IP address" },
-        "field": { "text": { "value": "" } }
+        "label": {
+          "en": "TV IP address"
+        },
+        "field": {
+          "text": {
+            "value": ""
+          }
+        }
+      },
+      {
+        "id": "pin",
+        "label": {
+          "en": "Web configurator PIN (optional: lets the integration build the trackpad page for you)"
+        },
+        "field": {
+          "password": {
+            "value": ""
+          }
+        }
       }
     ]
   }

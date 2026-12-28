@@ -1,6 +1,6 @@
 "use strict";
 // LG TV Trackpad - Unfolded Circle custom integration
-// Start-up, the entities and the setup. The page (page.js) sends what the finger does, tv.js passes it on to the TV.
+// Start-up and the entities. The page (page.js) sends what the finger does, tv.js passes it on to the TV.
 const path = require("path");
 const uc = require("@unfoldedcircle/integration-api");
 const config = require("./config");
@@ -9,6 +9,9 @@ const log = require("./log");
 const { LOG, evlog } = log;
 const tv = require("./tv");
 const page = require("./page");
+const buttons = require("./buttons");
+const pages = require("./pages");
+const setup = require("./setup");
 
 const driver = new uc.IntegrationAPI();
 config.load(() => driver.getConfigDirPath());
@@ -89,36 +92,17 @@ function webviewEntity() {
 function offerEntities() {
   driver.clearAvailableEntities();
   driver.addAvailableEntity(webviewEntity());
+  driver.addAvailableEntity(buttons.entity());
   driver.addAvailableEntity(logEntity());
 }
 
-async function setupHandler(msg) {
-  if (msg instanceof uc.DriverSetupRequest) {
-    const ip = (msg.setupData.tv_ip || "").trim();
-    if (!ip) return new uc.SetupError("OTHER");
-    try {
-      LOG("pairing with", ip);
-      const { ws, key } = await tv.pair(ip, ip === cfg.tv_ip ? cfg.client_key : "", () => LOG("waiting for the user to accept on the TV"));
-      // only a TV that really answered replaces the one that was set up before
-      cfg.tv_ip = ip;
-      cfg.client_key = key;
-      config.save();
-      tv.adopt(ws);
-      if (tv.wanted()) tv.ensure().catch(() => {});
-      offerEntities();
-      return new uc.SetupComplete();
-    } catch (e) {
-      LOG("pairing failed:", e.message);
-      return new uc.SetupError(/timeout/i.test(e.message) ? "TIMEOUT" : "CONNECTION_REFUSED");
-    }
-  }
-  return new uc.SetupComplete();
-}
-
-driver.init(path.join(__dirname, "driver.json"), setupHandler);
+setup.whenPaired(offerEntities);
+page.onChange((k) => k === "theme" && pages.themeIcons());
+driver.init(path.join(__dirname, "driver.json"), setup.setupHandler);
 if (cfg.client_key) offerEntities();
 driver.on(uc.Events.Connect, () => driver.setDeviceState(uc.DeviceStates.Connected));
 driver.on(uc.Events.Disconnect, () => driver.setDeviceState(uc.DeviceStates.Disconnected));
 evlog("started", require("./driver.json").version);
 setInterval(() => tv.beat(), tv.BEAT_MS);
 page.start();
+if (cfg.page_job) setTimeout(pages.pageJob, 3000).unref();

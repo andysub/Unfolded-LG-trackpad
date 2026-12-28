@@ -11,7 +11,7 @@ const withPage = (fn) =>
       process.env.CHROME ? { executablePath: process.env.CHROME, args: ["--no-sandbox"] } : { channel: "chrome" },
     );
     try {
-      const ctx = await browser.newContext({ viewport: { width: 480, height: 740 } });
+      const ctx = await browser.newContext({ viewport: { width: 480, height: 660 } });
       await ctx.addCookies([{ name: "tpk", value: COOKIE, domain: "127.0.0.1", path: "/" }]);
       const p = await ctx.newPage(),
         errors = [];
@@ -34,7 +34,30 @@ const withPage = (fn) =>
         await sleep(after);
         await p.mouse.up();
       };
-      p.mode = (m) => p.click(`#modes button[data-m=${m}]`);
+      // holds a button until what is behind it shows
+      p.held = async (sel) => {
+        const b = await p.locator(sel).boundingBox();
+        await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await p.mouse.down();
+        await sleep(420);
+        await p.mouse.up();
+        await sleep(50);
+      };
+      // taps a key of the sideways keyboard by its label
+      p.type = async (...labels) => {
+        for (const l of labels) {
+          const r = await p.evaluate((x) => {
+            const k = [...document.querySelectorAll("#side div")].find(
+                (d) => (d.textContent || (d.innerHTML.includes("M20 5v7") ? "enter" : "back")).toLowerCase() === x.toLowerCase(),
+              ),
+              q = k.getBoundingClientRect();
+            return [q.x + q.width / 2, q.y + q.height / 2];
+          }, l);
+          await p.mouse.click(...r);
+          await sleep(60);
+        }
+      };
+      p.mode = (m) => p.click(`#top button[data-m=${m}]`);
       await fn(p, app.tv);
       assert.deepEqual(errors, []);
     } finally {
@@ -42,12 +65,6 @@ const withPage = (fn) =>
     }
   });
 const names = (got) => got.map((m) => m.name || m.type);
-const noAim = async () => {
-  const ws = await page();
-  ws.say({ t: "set", k: "aim", v: "off" });
-  await sleep(100);
-  ws.close();
-};
 
 test("slide moves the pointer, tap clicks", () =>
   withPage(async (p, tv) => {
@@ -84,6 +101,10 @@ test("a trembling finger still taps", () =>
 
 test("a slow finger moves the pointer less; how much, and the speed, are behind the Pointer button", () =>
   withPage(async (p, tv) => {
+    const setting = await page();
+    setting.say({ t: "set", k: "aim", v: "normal" });
+    await sleep(100);
+    setting.close();
     const slow = async () => {
         await p.slide(40, 0, { steps: 40, every: 25, before: 150, after: 300 });
         return total(await tv.take(), "x") / 40;
@@ -93,18 +114,16 @@ test("a slow finger moves the pointer less; how much, and the speed, are behind 
         return total(await tv.take(), "x") / 240;
       },
       choose = async (what) => {
-        await p.mode("pointer");
-        assert.ok(await p.isVisible("#tune"));
+        await p.held("#top button[data-m=pointer]");
         if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/tune.png" });
-        await p.click(`#tune button:text-is("${what}")`);
-        assert.ok(await p.isVisible(`#tune button.on:text-is("${what}")`));
+        await p.click(`#more button:text-is("${what}")`);
+        await sleep(150);
       };
     const f = await fast(),
       normal = await slow();
-    await choose("Light");
+    await choose("Aim light");
     const light = await slow();
-    assert.ok(!(await p.isVisible("#tune")), "a touch on the pad puts it away");
-    await choose("Off");
+    await choose("Aim off");
     const off = await slow();
     assert.ok(normal < light && light < off, [normal, light, off].join(" "));
     assert.ok(off > 1.5 && off < 1.8 && normal < 0.9, [normal, off].join(" "));
@@ -153,8 +172,25 @@ test("scrolling: the strip, and circles", () =>
 
 test("the buttons under the pad, the remote's own, and holding CH", () =>
   withPage(async (p, tv) => {
-    for (const b of ["BACK", "HOME", "ENTER", "MENU"]) await p.click(`button[data-b=${b}]`);
-    assert.deepEqual(names(await tv.take()), ["BACK", "HOME", "ENTER", "MENU"]);
+    const tap = (g) => p.click(`#buttons button[data-g=${g}]`);
+    for (const g of ["KEYS", "APPS", "INPUTS", "MEDIA", "MEDIA"]) await tap(g);
+    assert.deepEqual(names(await tv.take()), ["BACK", "HOME", "MENU", "PAUSE", "PLAY"]);
+    await p.held("#buttons button[data-g=APPS]");
+    await p.click('#more button:text-is("Netflix")');
+    await p.held("#buttons button[data-g=INPUTS]");
+    await p.click('#more button:text-is("Player")');
+    await p.held("#buttons button[data-g=MEDIA]");
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/more.png" });
+    await p.click('#more button:text-is("Volume +")');
+    await p.click('#more button:text-is("Volume +")');
+    assert.deepEqual(names(await tv.take()), ["VOLUMEUP", "VOLUMEUP"], "stays open");
+    assert.deepEqual(
+      tv.calls.map((c) => c[0]),
+      ["launch", "switchInput"],
+    );
+    await p.mouse.click(200, 150);
+    assert.deepEqual(await tv.take(), [], "a touch beside it only closes it");
+    assert.ok(!(await p.isVisible("#more")));
     await p.keyboard.press("ArrowUp");
     await p.keyboard.press("Enter");
     assert.deepEqual(names(await tv.take()), ["UP", "ENTER"]);
@@ -171,7 +207,6 @@ test("the buttons under the pad, the remote's own, and holding CH", () =>
 
 test("a jump of the touchscreen isn't movement", () =>
   withPage(async (p, tv) => {
-    await noAim();
     const b = await p.locator("#pad").boundingBox();
     await p.mouse.move(b.x + 60, b.y + 100);
     await p.mouse.down();
@@ -182,33 +217,126 @@ test("a jump of the touchscreen isn't movement", () =>
     assert.equal(total(await tv.take(), "x"), 0);
   }));
 
-test("not connected turns red, and everything fits", () =>
+test("typing sideways goes to the TV", () =>
   withPage(async (p, tv) => {
-    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/pad.png" });
-    for (const h of [480, 740, 850]) {
-      await p.setViewportSize({ width: 480, height: h });
-      assert.ok(
-        await p.evaluate(() => {
-          const a = document.getElementById("stxt").getBoundingClientRect(),
-            m = document.getElementById("modes").getBoundingClientRect();
-          return a.right <= m.left && m.right <= innerWidth && document.body.scrollHeight <= innerHeight;
-        }),
-        "at " + h,
-      );
+    tv.field({ focus: true });
+    await sleep(150);
+    assert.ok(await p.evaluate(() => document.body.classList.contains("text")));
+    assert.ok(!(await p.isVisible("#side")), "doesn't open by itself unless wanted");
+    await p.click("#typeBtn");
+    await p.type("Shift", "h", "i", "back", "&123", "!", "abc", ".com");
+    await p.type("Shift");
+    await p.type("Shift"); // twice quickly: it stays
+    await p.type("A", "B", "Shift");
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/keyboard.png" });
+    await p.type("enter");
+    await sleep(150);
+    assert.deepEqual(
+      tv.calls.map(([n, v]) => (n === "insertText" ? v.text : n)),
+      ["H", "i", "deleteCharacters", "!", ".com", "A", "B", "sendEnterKey"],
+    );
+    tv.field({ focus: false });
+    await sleep(150);
+    assert.match(await p.innerText("#side .txt"), /No text field on the TV/);
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/nofield.png" });
+    tv.field({ focus: true });
+    await sleep(150);
+    await p.type("y");
+    assert.match(await p.innerText("#side .txt"), /^y/);
+    tv.text = false;
+    await p.type("x");
+    await sleep(150);
+    assert.match(await p.innerText("#side .txt"), /select a text field first/);
+    await p.type("Close");
+    assert.ok(!(await p.isVisible("#side")));
+    assert.deepEqual(await tv.take(), [], "nothing got through to the pad");
+  }));
+
+test("the keyboard comes and goes by itself if wanted", () =>
+  withPage(async (p, tv) => {
+    const ws = await page();
+    ws.say({ t: "set", k: "kbpop", v: "on" });
+    await sleep(100);
+    tv.field({ focus: true });
+    await sleep(150);
+    assert.ok(await p.isVisible("#side"));
+    tv.field({ focus: false });
+    await sleep(150);
+    assert.ok(!(await p.isVisible("#side")));
+    tv.field({ focus: true });
+    await sleep(150);
+    await p.type("a");
+    tv.field({ focus: false });
+    await sleep(150);
+    assert.ok(await p.isVisible("#side"), "in use: it stays");
+    ws.close();
+  }));
+
+test("settings: every row works, in every theme, and fits the page", () =>
+  withPage(async (p) => {
+    for (const theme of ["Fire", "Miami", "Terminal", "Classic"]) {
+      await p.held("#typeBtn");
+      await p.click('#more button:text-is("Settings")');
+      await p.click(`#settings button:text-is("${theme}")`);
+      await sleep(200);
+      assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), theme.toLowerCase());
+      if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/settings-${theme.toLowerCase()}.png` });
+      const over = await p.evaluate(() => {
+        const s = document.getElementById("settings");
+        return [s.scrollWidth - s.clientWidth, s.scrollHeight - s.clientHeight];
+      });
+      assert.ok(over[0] <= 0 && over[1] <= 0, theme + " " + over);
+      await p.click('#settings button:text-is("Done")');
+      if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/pad-${theme.toLowerCase()}.png` });
     }
-    // the longest things the status line can say
-    for (const s of ["prompt", "error: not paired", "error: x"]) {
-      tv.pointer.terminate();
-      const ok = await p.evaluate((x) => {
-        const t = document.getElementById("stxt");
-        t.textContent =
-          { prompt: "Allow the connection on the TV", "error: x": "TV not reachable – is it on?" }[x] ||
-          "Run the integration's setup first";
-        return t.getBoundingClientRect().right <= document.getElementById("modes").getBoundingClientRect().left && t.offsetHeight <= 34;
-      }, s);
-      assert.ok(ok, s);
+    await p.held("#typeBtn");
+    await p.click('#more button:text-is("Settings")');
+    await p.click('#settings button:text-is("Left")');
+    await sleep(150);
+    assert.ok(await p.evaluate(() => document.getElementById("strip").getBoundingClientRect().left < 50));
+  }));
+
+test("scrolling glides on after a flick if wanted, and a touch ends it without a click", () =>
+  withPage(async (p, tv) => {
+    const ws = await page();
+    ws.say({ t: "set", k: "glide", v: "on" });
+    ws.say({ t: "set", k: "scroll", v: "reversed" });
+    await sleep(100);
+    const s = await p.locator("#strip").boundingBox();
+    await p.mouse.move(s.x + 20, s.y + 300);
+    await p.mouse.down();
+    for (let i = 1; i <= 8; i++) {
+      await p.mouse.move(s.x + 20, s.y + 300 - i * 20);
+      await sleep(12);
     }
+    await p.mouse.up();
+    await tv.take(60);
+    const got = await tv.take(200);
+    assert.ok(got.length > 2 && got.every((m) => m.type === "scroll" && Number(m.dy) < 0), JSON.stringify(got));
+    await p.slide(0, 0, { steps: 1 });
+    await tv.take(60);
+    assert.deepEqual(await tv.take(300), []);
+    ws.close();
+  }));
+
+test("not connected turns red and says why, and everything fits", () =>
+  withPage(async (p, tv) => {
+    assert.ok(!(await p.isVisible("#status")));
     tv.stop();
-    await sleep(1200);
+    await sleep(1500);
     assert.ok(await p.evaluate(() => document.body.classList.contains("offline")));
+    assert.ok(await p.isVisible("#status"));
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/offline.png" });
+    for (const h of [420, 660, 850]) {
+      await p.setViewportSize({ width: 480, height: h });
+      for (const t of ["Allow the connection on the TV", "Run the integration's setup first", "TV not reachable \u2013 is it on?"])
+        assert.ok(
+          await p.evaluate((x) => {
+            const e = document.getElementById("stxt");
+            e.textContent = x;
+            return e.scrollWidth <= e.clientWidth + 1 && document.body.scrollHeight <= innerHeight;
+          }, t),
+          t + " at " + h,
+        );
+    }
   }));

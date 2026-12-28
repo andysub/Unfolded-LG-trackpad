@@ -5,7 +5,7 @@ const path = require("path");
 const crypto = require("crypto");
 const options = require("./options");
 
-const cfg = { tv_ip: "", client_key: "", page_token: "", opt: {} };
+const cfg = { tv_ip: "", client_key: "", page_token: "", api_key: "", core_host: "", opt: {} };
 let dir = () => ".";
 const file = () => path.join(dir(), "tv_trackpad.json");
 function load(where) {

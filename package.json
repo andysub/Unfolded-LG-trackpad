@@ -9,8 +9,8 @@
     "build": "bash build.sh",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "lint": "node src/page-script.js .lint/app.js && eslint src/*.js test eslint.config.js .lint/app.js --no-ignore",
-    "format": "prettier --write \"src/**/*.{js,css}\" \"test/**/*.js\"",
-    "format:check": "prettier --check \"src/**/*.{js,css}\" \"test/**/*.js\""
+    "format": "prettier --write \"src/**/*.{js,css}\" \"test/**/*.js\" \"art/*.js\"",
+    "format:check": "prettier --check \"src/**/*.{js,css}\" \"test/**/*.js\" \"art/*.js\""
   },
   "dependencies": {
     "@unfoldedcircle/integration-api": "0.6.0",

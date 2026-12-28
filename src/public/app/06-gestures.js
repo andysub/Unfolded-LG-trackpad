@@ -36,6 +36,7 @@ const newTouch = (e, now) => ({
   turned: 0,
   swipe: null,
   lastMove: now,
+  stopper: now - glide.stopped < 60, // this touch ended a glide: it isn't a click as well
 });
 pad.addEventListener("pointerdown", (e) => {
   if (g) return;
@@ -43,7 +44,8 @@ pad.addEventListener("pointerdown", (e) => {
   try {
     pad.setPointerCapture(e.pointerId);
   } catch (_) {}
-  tune(false);
+  more.hide();
+  keepAwake();
   g = newTouch(e, performance.now());
   pad.classList.add("active");
   fx.finger = local(e.clientX, e.clientY);
@@ -54,7 +56,7 @@ pad.addEventListener("pointerdown", (e) => {
 function held() {
   if (!g || g.far >= HOLD_PX || shiftHeld || mode !== "swipe") return;
   g.held = true;
-  btn("MENU");
+  key("MENU");
   ripple(g.x, g.y, AMBER);
 }
 
@@ -74,7 +76,7 @@ pad.addEventListener("pointermove", (e) => {
   follow(dx, dy, now);
   if (shiftHeld) {
     shiftHeld.used = true;
-    scrollBy(-dy * SCROLL);
+    scrollPx(-dy);
   } else if (mode === "pointer") movePointer(dx, dy, now);
   else if (mode === "circle") moveCircle(dx, dy);
   else if (mode === "swipe") moveSwipe(dx, dy, now);
@@ -149,7 +151,7 @@ function moveSwipe(dx, dy, now) {
   if (Math.abs(dx) + Math.abs(dy) > 1) g.lastMove = now;
 }
 function swipeOn() {
-  btn(g.swipe);
+  key(g.swipe);
   arrow(g.swipe);
   g.sx = g.x;
   g.sy = g.y;
@@ -158,7 +160,7 @@ function swipeOn() {
 setInterval(() => {
   if (!g || mode !== "swipe" || !g.swipe || shiftHeld) return;
   if (performance.now() - g.lastMove > 400) {
-    btn(g.swipe);
+    key(g.swipe);
     arrow(g.swipe);
   }
 }, 150);
@@ -167,7 +169,8 @@ setInterval(() => {
 function end(e) {
   if (!g || e.pointerId !== g.id) return;
   clearTimeout(g.holdT);
-  const tap = e.type === "pointerup" && !g.held && performance.now() - g.t0 < TAP_MS && g.far < TAP_PX && !shiftHeld;
+  if (shiftHeld && shiftHeld.used && e.type === "pointerup") glideOn();
+  const tap = e.type === "pointerup" && !g.stopper && !g.held && performance.now() - g.t0 < TAP_MS && g.far < TAP_PX && !shiftHeld;
   if (tap && mode === "pointer") tapPointer();
   else if (tap && mode === "swipe") tapSwipe(g.x, g.y);
   g = null;
@@ -196,14 +199,14 @@ function tapSwipe(x, y) {
   if (now - lastTapAt < 320) {
     clearTimeout(tapTimer);
     lastTapAt = 0;
-    btn("BACK");
+    key("BACK");
     ripple(x, y, RED);
     return;
   }
   lastTapAt = now;
   tapTimer = setTimeout(() => {
     lastTapAt = 0;
-    btn("ENTER");
+    key("ENTER");
     ripple(x, y);
   }, 320);
 }
@@ -212,7 +215,7 @@ const taps = { n: 0, roll: 0, most: 0, timer: null };
 function logTaps() {
   send({
     t: "log",
-    s: `taps: ${taps.n}, the finger rolled ${(taps.roll / taps.n).toFixed(1)} px on average, ${Math.round(taps.most)} at most`,
+    s: `taps: ${taps.n}, aim ${opts.aim}, the finger rolled ${(taps.roll / taps.n).toFixed(1)} px on average, ${Math.round(taps.most)} at most`,
   });
   taps.n = taps.roll = taps.most = 0;
 }
