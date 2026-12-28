@@ -1,0 +1,209 @@
+:root {
+  --bg: #0b0d12;
+  --pad: #12151c;
+  --line: #1f2430;
+  --text: #d8dce6;
+  --dim: #7d8598;
+  --accent: #3b6cff;
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    500 15px/1.2 -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  overflow: hidden;
+  touch-action: none;
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 10px;
+  gap: 10px;
+}
+#status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 13px;
+  height: 30px;
+}
+#dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #666;
+}
+#dot.ok {
+  background: #3ccf7a;
+}
+#dot.wait {
+  background: #e5a83b;
+}
+#dot.err {
+  background: #e5533b;
+}
+/* not connected: the whole pad turns red until the link is back */
+body.offline {
+  --accent: #e5533b;
+}
+body.offline #pad,
+body.offline #strip {
+  background-color: #1c1114;
+  border-color: rgba(229, 83, 59, 0.55);
+}
+body.offline #status {
+  color: #ff8a78;
+}
+body.offline #dot {
+  background: #e5533b;
+}
+body.offline #modes button.on {
+  background: #3a1518;
+}
+#main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  gap: 10px;
+  min-height: 0;
+}
+#pad,
+#strip {
+  background: var(--pad);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  touch-action: none;
+  position: relative;
+}
+#pad {
+  flex: 1;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+#strip {
+  width: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#strip::after {
+  content: "";
+  width: 4px;
+  height: 40%;
+  border-radius: 2px;
+  background: var(--line);
+}
+#pad.active,
+#strip.active {
+  border-color: var(--accent);
+}
+#fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  border-radius: 18px;
+}
+#pad.shift {
+  border-color: #e5a83b;
+}
+#modes {
+  margin-left: auto;
+  display: flex;
+  gap: 5px;
+}
+#modes button {
+  font-size: 13px;
+  padding: 2px 10px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--dim);
+}
+#modes button.on {
+  color: #fff;
+  border-color: var(--accent);
+  background: #121d45;
+}
+#modes button[data-m="pointer"].on::after {
+  content: "";
+  display: inline-block;
+  margin: 0 0 2px 6px;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+  border-bottom: 0;
+} /* tap it again for speed and aiming */
+#tune {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 18px;
+}
+#tune[hidden] {
+  display: none;
+}
+#tune span {
+  color: var(--dim);
+  font-size: 13px;
+}
+#tune div {
+  display: flex;
+  gap: 6px;
+}
+#tune button {
+  flex: 1;
+  height: 46px;
+}
+#tune button.on {
+  color: #fff;
+  border-color: var(--accent);
+  background: #121d45;
+}
+#hint {
+  position: absolute;
+  inset: auto 0 14px 0;
+  text-align: center;
+  color: var(--dim);
+  font-size: 12px;
+  pointer-events: none;
+}
+#buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  height: 52px;
+}
+button {
+  background: var(--pad);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font: inherit;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+button:active {
+  background: #1b2030;
+  border-color: var(--accent);
+}

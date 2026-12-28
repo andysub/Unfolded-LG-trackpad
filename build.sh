@@ -7,6 +7,8 @@ rm -rf build && mkdir -p build/bin
 npm install --omit=dev --no-audit --no-fund
 cp -r src/* build/bin/
 cp -r node_modules build/bin/
+find build/bin/node_modules -type d -empty -delete
+cp LICENSE build/bin/
 cp driver.json build/ && cp driver.json build/bin/
 tar -czf "uc-intg-lg-trackpad-${VERSION}.tar.gz" -C build driver.json bin
 echo "Built uc-intg-lg-trackpad-${VERSION}.tar.gz"
