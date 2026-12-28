@@ -3,7 +3,7 @@
 const WebSocket = require("ws");
 const config = require("./config");
 const { cfg } = config;
-const { LOG, evlog, countMove } = require("./log");
+const { LOG, evlog, countMove, count } = require("./log");
 
 // Signed manifest used by the open-source webOS clients (aiowebostv, lgtv2, PyWebOSTV);
 // the TV needs it before it grants the pointer-input permission.
@@ -382,12 +382,22 @@ class LgTv {
   }
 
   launch(id) {
-    if (this.apps.some((a) => a.id === id)) this.ask("system.launcher/launch", { id });
+    if (this.apps.some((a) => a.id === id)) this.ask("system.launcher/launch", { id }).then((good) => good && evlog("opened app", id));
   }
   input(id) {
-    if (this.inputs.some((d) => d.id === id)) this.ask("tv/switchInput", { inputId: id });
+    if (this.inputs.some((d) => d.id === id))
+      this.ask("tv/switchInput", { inputId: id }).then((good) => good && evlog("went to input", id));
+  }
+  // For the log: some apps don't take typing, so which one is in front?
+  async whichApp(why) {
+    try {
+      evlog(why + ", app in front:", (await this.request("com.webos.applicationManager/getForegroundAppInfo")).appId || "?");
+    } catch (e) {
+      evlog(why + ", app in front unknown:", e.message);
+    }
   }
   // Typing goes to whatever text field has the focus on the TV. Resolves to false if the TV didn't take it.
+  // What is typed is never logged, only how often the TV took it.
   type(text) {
     return this.ask("com.webos.service.ime/insertText", { text, replace: 0 });
   }
@@ -401,10 +411,13 @@ class LgTv {
     if (!this.main || this.main.readyState !== WebSocket.OPEN) return false;
     try {
       const r = await this.request(uri, payload);
-      if (r.returnValue !== false) return true;
-      evlog("the TV refused", uri.split("/").pop() + ":", r.errorText || "");
+      if (r.returnValue !== false) {
+        if (uri.includes("ime")) count("typing", uri.split("/").pop() + " taken");
+        return true;
+      }
+      this.whichApp("the TV refused " + uri.split("/").pop() + " (" + (r.errorText || "no reason") + ")");
     } catch (e) {
-      evlog("the TV refused", uri.split("/").pop() + ":", e.message);
+      this.whichApp("the TV refused " + uri.split("/").pop() + " (" + e.message + ")");
     }
     return false;
   }
@@ -465,12 +478,14 @@ class LgTv {
   }
   // patient: from a button of the remote, which may find the link asleep
   click(patient) {
+    count("to the TV", "click");
     this.send("type:click\n\n", patient);
   }
   scroll(dx, dy) {
     this.send(`type:scroll\ndx:${dx}\ndy:${dy}\n\n`);
   }
   button(name) {
+    count("to the TV", name);
     this.send(`type:button\nname:${name}\n\n`, true);
   }
 }

@@ -7,6 +7,7 @@
 - **The setup can build the page** in one of your activities and fill the remote's buttons that do nothing yet.
 - **TV Buttons:** a new entity with commands for the remote's own buttons and for icons. They work without the trackpad open.
 - **Themes:** Fire, Miami and Terminal, besides Classic.
+- **The log** keeps more: which buttons went to the TV, and whether it took what was typed (never what that was).
 - **Settings** on the page: also scroll speed and direction, gliding, the side of the strip, and the mode it starts in.
 - Fixed: a button pressed within a second after the TV was connected and had dropped the link again was lost.
 

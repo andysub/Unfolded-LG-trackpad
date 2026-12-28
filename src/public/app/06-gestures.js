@@ -215,7 +215,7 @@ const taps = { n: 0, roll: 0, most: 0, timer: null };
 function logTaps() {
   send({
     t: "log",
-    s: `taps: ${taps.n}, the finger rolled ${(taps.roll / taps.n).toFixed(1)} px on average, ${Math.round(taps.most)} at most`,
+    s: `taps: ${taps.n}, aim ${opts.aim}, the finger rolled ${(taps.roll / taps.n).toFixed(1)} px on average, ${Math.round(taps.most)} at most`,
   });
   taps.n = taps.roll = taps.most = 0;
 }

@@ -44,6 +44,7 @@ function fakeTv() {
         });
       if (/getExternalInputList/.test(uri)) return reply({ devices: [{ id: "HDMI_1", label: "Player" }, { id: "HDMI_2" }] });
       if (/getServiceList/.test(uri)) return reply({});
+      if (/getForegroundAppInfo/.test(uri)) return reply({ appId: "youtube.leanback.v4" });
       tv.calls.push([uri.split("/").pop(), m.payload]);
       reply(/ime/.test(uri) && !tv.text ? { returnValue: false, errorText: "no field" } : {});
     });
@@ -280,13 +281,19 @@ async function uc() {
     // the remote subscribes to what its activities use; other entities take no commands
     subscribe: async () => {
       const mine = id;
-      ask("subscribe_events", { entity_ids: ["trackpad", "tv_buttons"] });
+      ask("subscribe_events", { entity_ids: ["trackpad", "tv_buttons", "tv_trackpad_log"] });
       return (await until((x) => x.req_id === mine)).code;
     },
     press: async (command, more = {}) => {
       const mine = id;
       ask("entity_command", { entity_type: "remote", entity_id: "tv_buttons", cmd_id: "send_cmd", params: { command, ...more } });
       return (await until((x) => x.req_id === mine)).code;
+    },
+    // what the log sensor shows
+    log: async () => {
+      ask("get_entity_states", {});
+      const l = (await until((x) => x.msg === "entity_states")).msg_data;
+      return l.find((e) => e.entity_id === "tv_trackpad_log").attributes.value;
     },
     close: () => ws.close(),
   };

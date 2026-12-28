@@ -6,7 +6,7 @@ const { cfg } = config;
 const tv = require("./tv");
 const { core, findCoreHost, createApiKey } = require("./remote-api");
 const { activities, nameOf, pageJob } = require("./pages");
-const { LOG } = require("./log");
+const { LOG, evlog } = require("./log");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let paired = () => {}; // set by the driver: offer the entities
@@ -34,6 +34,7 @@ async function pair(ip) {
   cfg.client_key = key;
   config.save();
   tv.adopt(ws);
+  evlog("setup: paired with the TV");
   if (tv.wanted()) tv.ensure().catch(() => {});
 }
 function askPin(why) {
@@ -46,6 +47,7 @@ function askPin(why) {
 async function usePin(pin) {
   if (!pin) return lastScreen("");
   const found = await findCoreHost(pin);
+  if (!found.host) evlog("setup:", found.refused ? "the PIN was refused" : "the remote's API didn't answer");
   if (!found.host)
     return askPin(
       found.refused ? "The remote didn't accept that PIN. It's the one you sign in here with." : "The remote's API didn't answer.",
@@ -134,7 +136,7 @@ async function setupHandler(msg) {
     step = null;
     return new uc.SetupError();
   } catch (e) {
-    LOG("setup failed:", e.message);
+    evlog("setup failed:", e.message);
     return new uc.SetupError(
       /timeout/i.test(e.message) ? "TIMEOUT" : /PIN|key/i.test(e.message) ? "AUTHORIZATION_ERROR" : "CONNECTION_REFUSED",
     );

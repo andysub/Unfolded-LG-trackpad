@@ -247,8 +247,10 @@ test("a button for the page goes to it once; without a page it opens one", () =>
     s.close();
   }));
 
-test("apps, inputs and typing", () =>
+test("apps, inputs and typing, and what the log says about them", () =>
   withApp({}, async ({ tv }) => {
+    const s = await uc();
+    await s.subscribe();
     const ws = await page();
     await sleep(200);
     const l = ws.got.filter((m) => m.t === "tv").pop();
@@ -278,4 +280,17 @@ test("apps, inputs and typing", () =>
     ws.say({ t: "type", s: "x" });
     await sleep(150);
     assert.ok(ws.got.some((m) => m.t === "nofield"));
+    ws.say({ t: "log", s: "keyboard open via a test" });
+    await sleep(4600);
+    const said = await s.log();
+    for (const w of [
+      "typing: insertText taken, deleteCharacters taken, sendEnterKey taken",
+      "refused insertText (no field), app in front: youtube",
+      "opened app netflix",
+      "went to input HDMI_2",
+      "keyboard open via a test, app in front: youtube",
+    ])
+      assert.ok(said.includes(w), w + " in " + said);
+    assert.ok(!said.includes("h\u00e9"), "what was typed isn't logged");
+    s.close();
   }));

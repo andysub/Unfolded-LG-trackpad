@@ -80,7 +80,11 @@ const TAKES = {
   enter: (m, ws) => typed(ws, tv.enter()),
   take: (m, ws) => taken(ws, m.id),
   set: (m) => setOption(m.k, m.v),
-  log: (m) => evlog("page:", String(m.s).slice(0, 200)),
+  log: (m) => {
+    const s = String(m.s).slice(0, 200);
+    if (s.startsWith("keyboard open")) tv.whichApp("page: " + s);
+    else evlog("page:", s);
+  },
   jump: (m) => evlog("jump ignored", whole(m.dx) + "," + whole(m.dy), "after", whole(m.ev), "events"),
 };
 const typed = (ws, done) => done.then((good) => good || tell(ws, { t: "nofield" }));
@@ -95,7 +99,7 @@ function setOption(k, v) {
 }
 wss.on("connection", (ws) => {
   clients.add(ws);
-  evlog("page open");
+  evlog("page open,", cfg.opt.theme + ", speed", cfg.opt.speed + ", aim", cfg.opt.aim);
   tell(ws, { t: "status", s: tv.status });
   tell(ws, { t: "options", v: cfg.opt, version: VERSION });
   tell(ws, lists());

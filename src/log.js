@@ -7,12 +7,12 @@ const LOG = (...a) => console.log(new Date().toISOString(), "[trackpad]", ...a);
 
 // A log kept by the integration: pointer connection opens and closes (with the TV's close code), page
 // connections and moves per 10 s, to find out why the TV pointer jumps back to the centre (the TV
-// re-centres it for every new pointer session). The "TV Trackpad log" sensor shows the newest 30
-// events plus the last 3 movement lines, which would push everything else out. The last 300 lines are
+// re-centres it for every new pointer session). The "TV Trackpad log" sensor shows the newest 120
+// events plus the last 8 movement lines, which would push everything else out. The last 600 lines are
 // kept in tv_trackpad_log.json, so the log survives restarts.
-const EV_SHOWN = 30,
-  MOVES_SHOWN = 3,
-  EV_KEPT = 300;
+const EV_SHOWN = 120,
+  MOVES_SHOWN = 8,
+  EV_KEPT = 600;
 const evLines = [],
   moveLines = [],
   evAll = [];
@@ -22,13 +22,14 @@ let movesSent = 0,
   absX = 0,
   evSeq = 0,
   logTimer = null,
+  showTimer = null,
   shown = () => {};
 const evText = () =>
   [...evLines, ...moveLines]
     .sort((a, b) => b.n - a.n)
     .map((l) => l.s)
     .join(" | ")
-    .slice(0, 4000) || "-";
+    .slice(0, 12000) || "-";
 const pad2 = (n) => String(n).padStart(2, "0");
 function evlog(...a) {
   const d = new Date(),
@@ -41,7 +42,12 @@ function evlog(...a) {
   evAll.length = Math.min(evAll.length, EV_KEPT);
   if (!logTimer) logTimer = setTimeout(saveLog, 30000);
   LOG("ev", a.join(" "));
-  shown(evText());
+  // several at once go out together
+  if (!showTimer)
+    showTimer = setTimeout(() => {
+      showTimer = null;
+      shown(evText());
+    }, 300);
 }
 const logFile = () => path.join(config.dir(), "tv_trackpad_log.json");
 function saveLog() {
@@ -60,7 +66,7 @@ function loadLog() {
     // the sensor carries on with the newest ones, with their date
     for (const s of l
       .filter((x) => !x.includes("moves/10s:"))
-      .slice(0, 15)
+      .slice(0, 40)
       .reverse())
       evLines.unshift({ s: s.slice(5), n: ++evSeq });
   } catch (_) {}
@@ -71,6 +77,18 @@ function countMove(dx, dy) {
   sumY += dy;
   absX += Math.abs(dx);
 }
+// Things that come in quick succession, such as buttons and typed letters: counted, and logged when it has been quiet for a while.
+const counts = {},
+  countT = {};
+function count(what, name) {
+  const c = (counts[what] = counts[what] || new Map());
+  c.set(name, (c.get(name) || 0) + 1);
+  clearTimeout(countT[what]);
+  countT[what] = setTimeout(() => {
+    delete counts[what];
+    evlog(what + ":", [...c].map(([k, n]) => (n > 1 ? k + " x" + n : k)).join(", "));
+  }, 4000);
+}
 // net and total horizontal distance: if net is near 0 while total is large, the moves cancel out
 setInterval(() => {
   if (movesSent) {
@@ -80,4 +98,4 @@ setInterval(() => {
   }
 }, 10000).unref();
 
-module.exports = { LOG, evlog, evText, saveLog, loadLog, countMove, onLine: (fn) => (shown = fn) };
+module.exports = { LOG, evlog, evText, saveLog, loadLog, countMove, count, onLine: (fn) => (shown = fn) };
