@@ -16,7 +16,7 @@ const CRAWL = 0.05,
 const SPEEDS = { 1: 0.6, 2: 0.8, 3: 1, 4: 1.35, 5: 1.8 }, // of the pointer
   SCROLLS = { 1: 0.4, 2: 0.65, 3: 1, 4: 1.6, 5: 2.5 };
 // The settings, kept by the integration: it sends them when the page connects and after every change.
-let opts = { speed: "3", aim: "normal", scroll: "normal", scrollspeed: "3", effects: "on" },
+let opts = { speed: "3", aim: "off", scroll: "normal", scrollspeed: "3", effects: "on" },
   version = "",
   apps = [],
   inputs = [];

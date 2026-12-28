@@ -65,12 +65,6 @@ const withPage = (fn) =>
     }
   });
 const names = (got) => got.map((m) => m.name || m.type);
-const noAim = async () => {
-  const ws = await page();
-  ws.say({ t: "set", k: "aim", v: "off" });
-  await sleep(100);
-  ws.close();
-};
 
 test("slide moves the pointer, tap clicks", () =>
   withPage(async (p, tv) => {
@@ -107,6 +101,10 @@ test("a trembling finger still taps", () =>
 
 test("a slow finger moves the pointer less; how much, and the speed, are behind the Pointer button", () =>
   withPage(async (p, tv) => {
+    const setting = await page();
+    setting.say({ t: "set", k: "aim", v: "normal" });
+    await sleep(100);
+    setting.close();
     const slow = async () => {
         await p.slide(40, 0, { steps: 40, every: 25, before: 150, after: 300 });
         return total(await tv.take(), "x") / 40;
@@ -209,7 +207,6 @@ test("the buttons under the pad, the remote's own, and holding CH", () =>
 
 test("a jump of the touchscreen isn't movement", () =>
   withPage(async (p, tv) => {
-    await noAim();
     const b = await p.locator("#pad").boundingBox();
     await p.mouse.move(b.x + 60, b.y + 100);
     await p.mouse.down();

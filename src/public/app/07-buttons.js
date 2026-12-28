@@ -17,7 +17,7 @@ const more = (() => {
     if (g === "SPEED")
       return [
         ...["1", "2", "3", "4", "5"].map((v) => ({ name: v, on: v === opts.speed, run: () => set("speed", v) })),
-        ...["normal", "light", "off"].map((v) => ({
+        ...["off", "light", "normal"].map((v) => ({
           name: "Aim " + v,
           wide: true,
           on: opts.aim === v,

@@ -5,7 +5,7 @@ const OPTIONS = {
   effects: ["on", "off"],
   start: ["last", "pointer", "swipe", "circle"], // the mode the page starts in
   speed: ["3", "1", "2", "4", "5"], // of the pointer
-  aim: ["normal", "light", "off"], // how much less a slow finger moves the pointer, for small targets
+  aim: ["off", "light", "normal"], // how much less a slow finger moves the pointer, for small targets
   scroll: ["normal", "reversed"],
   scrollspeed: ["3", "1", "2", "4", "5"],
   glide: ["off", "on"], // scrolling goes on after a flick

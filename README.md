@@ -12,8 +12,9 @@ web browsers, app stores and the apps that are painful with a d-pad.
 ## Features
 
 - **Three modes**, switched at the top and remembered:
-  - **Pointer** – slide to move the TV pointer, tap to click. The faster the finger, the further it goes; slowly it moves little, so
-    small things are easier to hit, and a tap clicks where the pointer was even if your finger rolls.
+  - **Pointer** – slide to move the TV pointer, tap to click. The faster the finger, the further it goes, and a tap clicks
+    where the pointer was even if your finger rolls. Small things hard to hit? Hold *Pointer* and try *Slow aiming* on light or normal:
+    then a slow finger moves it less.
   - **Swipe** – swipe for the arrow buttons (keep sliding or rest your finger to repeat), tap = OK,
     double tap = Back, long press = Menu. Like a Siri Remote or a Harmony gesture pad.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.

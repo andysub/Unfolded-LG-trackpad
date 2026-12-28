@@ -61,7 +61,7 @@ function showSettings() {
     choice("Touch effects", "effects", onOff),
     h("Pointer"),
     stepper("Speed", Number(opts.speed), (v) => set("speed", String(v))),
-    choice("Slow aiming", "aim", { normal: "Normal", light: "Light", off: "Off" }),
+    choice("Slow aiming", "aim", { off: "Off", light: "Light", normal: "Normal" }),
     choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }),
     h("Scrolling"),
     stepper("Speed", Number(opts.scrollspeed), (v) => set("scrollspeed", String(v))),

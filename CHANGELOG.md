@@ -13,8 +13,8 @@
 
 ## 1.4
 
-- **Easier to hit small things:** a slow finger now moves the pointer much less, so there is room to aim. Fast movement is as before. Tap
-  *Pointer* again to change it (*Slow aiming*: normal, light or off) and to pick one of five speeds.
+- **Easier to hit small things, if you want:** with *Slow aiming* on light or normal, a slow finger moves the pointer less, so there is room
+  to aim. Fast movement stays as it is. It starts off: hold *Pointer* to change it, or to pick one of five speeds.
 - **A tap clicks where the pointer was.** Until now the pointer moved a little as the finger landed and rolled, and clicked there.
 - Taps, and Menu by holding in Swipe, also work with a finger that trembles.
 - The mode buttons are bigger.
