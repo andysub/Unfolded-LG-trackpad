@@ -53,7 +53,8 @@ web browsers, app stores and the apps that are painful with a d-pad.
 5. **Or build it yourself:** leave the PIN empty, add the entities *TV Trackpad* and *TV Buttons*, and put a **web view** widget of TV
    Trackpad on a page, 4 wide and 11 high. Leave the bottom row free: that is where you swipe to the next page.
 
-Updating from an older version? Run the setup again to get the page. The IP address can stay empty.
+Updating from an older version? Run the setup again to get the page; the IP address can stay empty. If you built one yourself with a tall
+row of buttons under the trackpad, that row gets slimmer and keeps your buttons.
 
 Already using Unfolded Circle's LG integration? That's fine – both can be connected at the same time;
 the TV simply asks once for each.

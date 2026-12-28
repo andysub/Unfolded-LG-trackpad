@@ -269,7 +269,7 @@ test("apps, inputs and typing, and what the log says about them", () =>
     assert.deepEqual(tv.calls, [
       ["launch", { id: "netflix" }],
       ["switchInput", { inputId: "HDMI_2" }],
-      ["insertText", { text: "h\u00e9", replace: 0 }],
+      ["insertText", { text: "h\u00e9", replace: false }],
       ["deleteCharacters", { count: 2 }],
       ["sendEnterKey", {}],
     ]);
@@ -294,3 +294,94 @@ test("apps, inputs and typing, and what the log says about them", () =>
     assert.ok(!said.includes("h\u00e9"), "what was typed isn't logged");
     s.close();
   }));
+
+test("typing finds the way the TV answers to, in order and nothing twice", () =>
+  withApp({}, async ({ tv }) => {
+    const ws = await page();
+    await sleep(200);
+    tv.deaf = (p) => "replace" in p; // this one only takes the text alone
+    for (const c of "abc") ws.say({ t: "type", s: c });
+    ws.say({ t: "del", n: 1 });
+    ws.say({ t: "type", s: "d" });
+    await sleep(2200);
+    assert.deepEqual(tv.calls.splice(0), [
+      ["insertText", { text: "a" }],
+      ["insertText", { text: "bc" }],
+      ["deleteCharacters", { count: 1 }],
+      ["insertText", { text: "d" }],
+    ]);
+    ws.say({ t: "type", s: "e" });
+    await sleep(150);
+    assert.equal(tv.calls.length, 1, "kept: at once from now on");
+    ws.close();
+  }));
+test("typing over a connection of its own, and a TV that never answers", () =>
+  withApp({}, async ({ tv }) => {
+    const ws = await page();
+    await sleep(200);
+    const first = tv.main;
+    tv.deaf = (p, on) => on === first;
+    ws.say({ t: "type", s: "a" });
+    await sleep(5400);
+    assert.deepEqual(tv.calls.splice(0), [["insertText", { text: "a", replace: false }]]);
+    assert.ok(!ws.got.some((m) => m.t === "nofield"));
+    tv.deaf = () => true;
+    ws.say({ t: "type", s: "b" });
+    await sleep(5400);
+    assert.ok(
+      ws.got.some((m) => m.t === "nofield"),
+      "the page is told",
+    );
+    ws.close();
+  }));
+test("the TV ends the word about text fields: asked again", () =>
+  withApp({}, async ({ tv }) => {
+    const ws = await page();
+    await sleep(200);
+    tv.unsubscribe();
+    await sleep(5400);
+    assert.equal(tv.subscribed, 2);
+    tv.field({ focus: true });
+    await sleep(100);
+    assert.equal(ws.got.filter((m) => m.t === "text").pop().on, true);
+    ws.close();
+  }));
+test("an older page of ours gets the slim row and keeps its buttons; other layouts stay", () => {
+  const r = remote(),
+    a = r.activities.a1,
+    web = {
+      type: "webview",
+      webview: { webview_id: "tv_trackpad.main.trackpad" },
+      location: { x: 0, y: 0 },
+      size: { width: 4, height: 5 },
+    },
+    b = (x, y) => ({ type: "text", text: "B" + x, location: { x, y }, size: { width: 1, height: 1 } });
+  a.pages = [{ page_id: "p1", name: "Pad", grid: { width: 4, height: 6 }, items: [web, b(0, 5), b(3, 5)] }];
+  return withApp({ remote: r }, async (app) => {
+    const s = await uc();
+    await s.begin({ tv_ip: "", pin: "1234" });
+    let q = await s.answer({ activity: "a1", buttons: "no" });
+    assert.match(q.fields.next.value.en, /slimmer bottom row, with your own buttons/);
+    assert.deepEqual(
+      a.pages[0].items.map((i) => [i.text, i.location.y, i.size.height]),
+      [
+        [undefined, 0, 11],
+        ["B0", 11, 1],
+        ["B3", 11, 1],
+      ],
+    );
+    assert.equal(a.pages[0].grid.height, 12);
+    a.pages[0] = {
+      page_id: "p1",
+      name: "Pad",
+      grid: { width: 4, height: 6 },
+      items: [{ ...web, size: { width: 4, height: 4 } }, b(0, 4), b(0, 5)],
+    };
+    const before = JSON.stringify(a.pages);
+    q = await s.begin({ tv_ip: "" });
+    q = await s.answer({ activity: "a1", buttons: "no" });
+    assert.match(q.fields.next.value.en, /has the trackpad already/);
+    assert.equal(JSON.stringify(a.pages), before);
+    s.close();
+  });
+});

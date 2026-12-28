@@ -312,7 +312,7 @@ body.nostrip #strip {
 }
 #buttons {
   grid-template-columns: repeat(5, 1fr);
-  height: 54px;
+  height: 44px;
 }
 #top button,
 #buttons button {

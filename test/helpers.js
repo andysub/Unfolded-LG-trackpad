@@ -29,6 +29,8 @@ function fakeTv() {
       if (/getPointerInputSocket/.test(m.uri))
         return ws.send(JSON.stringify({ id: m.id, type: "response", payload: { socketPath: "ws://127.0.0.1:3002/p" } }));
       if (m.type === "subscribe") {
+        tv.subscribed = (tv.subscribed || 0) + 1;
+        tv.unsubscribe = () => ws.send(JSON.stringify({ id: m.id, type: "error", error: "500 Application error" }));
         tv.field = (currentWidget) =>
           ws.send(JSON.stringify({ id: m.id, type: "response", payload: { focusChanged: true, currentWidget } }));
         return;
@@ -45,6 +47,7 @@ function fakeTv() {
       if (/getExternalInputList/.test(uri)) return reply({ devices: [{ id: "HDMI_1", label: "Player" }, { id: "HDMI_2" }] });
       if (/getServiceList/.test(uri)) return reply({});
       if (/getForegroundAppInfo/.test(uri)) return reply({ appId: "youtube.leanback.v4" });
+      if (tv.deaf && /insertText/.test(uri) && tv.deaf(m.payload, ws)) return;
       tv.calls.push([uri.split("/").pop(), m.payload]);
       reply(/ime/.test(uri) && !tv.text ? { returnValue: false, errorText: "no field" } : {});
     });
@@ -151,6 +154,7 @@ function fakeRemote(R0) {
       if (!page || items.some((x) => x.icon && x.icon.startsWith("custom:tvtp") && !R.icons.includes(x.icon.slice(7))))
         return (reply({}, 400), true);
       page.items = items;
+      if (json().grid) page.grid = json().grid;
       return (reply({}), true);
     }
     if (btn && m === "PATCH") {

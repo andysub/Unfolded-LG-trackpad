@@ -119,12 +119,29 @@ async function joinActivity(at, activity, id) {
   return ok(await core("PATCH", at, { body: { options: { entity_ids } } }));
 }
 const command = (id, name) => ({ entity_id: id("tv_buttons"), cmd_id: "remote.send_cmd", params: { command: name } });
+// A page from before 1.5, built by hand: the trackpad and one row of buttons under it, on a coarse grid that makes the row tall.
+// Returns it with a row as slim as on a new page, or null if it is anything else.
+function slimmer(page) {
+  const g = page.grid || {},
+    [web, ...rest] = [...page.items].sort((a, b) => (b.type === "webview") - (a.type === "webview")),
+    y = rest.length && rest[0].location.y;
+  if (!(g.height < 12) || !rest.length || web.location.y || web.size.height !== y || y + 1 !== g.height) return null;
+  if (!rest.every((i) => i.location.y === y && i.size.height === 1)) return null;
+  return {
+    page_id: page.page_id,
+    grid: { ...g, height: 12 },
+    items: [{ ...web, size: { ...web.size, height: 11 } }, ...rest.map((i) => ({ ...i, location: { ...i.location, y: 11 } }))],
+  };
+}
 // The page: the trackpad over eleven rows of twelve, four buttons in the last. An activity can only show one web view.
 async function buildPage(at, name, id) {
   const pages = (await core("GET", at + "/ui/pages")).json || [],
     web = pages.flatMap((p) => p.items || []).find((it) => it.type === "webview");
   if (web) {
-    const ours = web.webview && web.webview.webview_id === id("trackpad");
+    const ours = web.webview && web.webview.webview_id === id("trackpad"),
+      slim = ours && slimmer(pages.find((p) => (p.items || []).includes(web)));
+    if (slim && ok(await core("PATCH", at + "/ui/pages/" + enc(slim.page_id), { body: { grid: slim.grid, items: slim.items } })))
+      return { ok: true, said: `The trackpad's page in ${name} got a slimmer bottom row, with your own buttons.` };
     return {
       ok: true,
       said: ours
