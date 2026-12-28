@@ -111,7 +111,8 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 - The screen is single-touch: no two-finger scroll or pinch – use the scroll strip.
 - No click-and-drag (the TV's pointer socket only offers clicks).
-- Typing works where the TV would show its own keyboard. Apps that draw their own keyboard may ignore it: use the arrows there.
+- Typing works where the TV would show its own keyboard. Apps that draw their own keyboard, such as Netflix and YouTube, ignore it: use
+  the arrows there. The page says so when the TV reports no text field.
 - The line above the keyboard shows what you typed, not what is in the TV's field.
 - The TV doesn't say whether something is playing, so *Pause* and *Play* simply take turns.
 - The TV has to be on (or able to wake up over the network) for the trackpad to connect.

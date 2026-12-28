@@ -238,6 +238,14 @@ test("typing sideways goes to the TV", () =>
       tv.calls.map(([n, v]) => (n === "insertText" ? v.text : n)),
       ["H", "i", "deleteCharacters", "!", ".com", "A", "B", "sendEnterKey"],
     );
+    tv.field({ focus: false });
+    await sleep(150);
+    assert.match(await p.innerText("#side .txt"), /No text field on the TV/);
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/nofield.png" });
+    tv.field({ focus: true });
+    await sleep(150);
+    await p.type("y");
+    assert.match(await p.innerText("#side .txt"), /^y/);
     tv.text = false;
     await p.type("x");
     await sleep(150);

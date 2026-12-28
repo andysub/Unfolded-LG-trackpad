@@ -42,6 +42,7 @@ const side = (() => {
     txt = null,
     said = "", // typed here
     trouble = "",
+    nowhere = false,
     secret = false,
     rep = null,
     last = null,
@@ -124,11 +125,12 @@ const side = (() => {
   function show() {
     if (box.hidden || !txt) return;
     const off = document.body.classList.contains("offline");
-    txt.classList.toggle("off", off || !!trouble);
-    txt.classList.toggle("empty", !said || off || !!trouble);
+    const why = trouble || (nowhere ? "No text field on the TV. In this app, use the arrows" : "");
+    txt.classList.toggle("off", off || !!why);
+    txt.classList.toggle("empty", !said || off || !!why);
     txt.textContent = off
       ? stxt.textContent
-      : trouble || (said ? (secret ? "\u2022".repeat(Math.min(40, said.length)) : said.slice(-60)) + "|" : "Typing on the TV\u2026");
+      : why || (said ? (secret ? "\u2022".repeat(Math.min(40, said.length)) : said.slice(-60)) + "|" : "Typing on the TV\u2026");
   }
   function local2(e) {
     const r = box.getBoundingClientRect(),
@@ -250,8 +252,10 @@ const side = (() => {
       trouble = "The TV didn't take that: select a text field first";
       show();
     },
-    hide: (on) => {
-      secret = on;
+    // none: the TV has no text field, as far as it says
+    field: (hidden, none) => {
+      secret = hidden;
+      nowhere = none;
       show();
     },
     dpad: (n) => (box.hidden ? n : (flipped ? BACKTURN : TURN)[n] || n),
@@ -262,9 +266,9 @@ const side = (() => {
 addEventListener("resize", side.build);
 // The TV says when a text field gets or loses the focus: the Type button glows, and if wanted the keyboard opens by itself.
 let hadField = false;
-function textField(on, hidden) {
+function textField({ on, hidden, known }) {
   document.body.classList.toggle("text", on);
-  side.hide(hidden);
+  side.field(hidden, known && !on);
   if (on && !hadField && opts.kbpop === "on") side.open("a text field on the TV", true);
   if (!on) side.unasked();
   hadField = on;

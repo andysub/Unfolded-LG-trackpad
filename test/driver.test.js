@@ -275,7 +275,7 @@ test("apps, inputs and typing, and what the log says about them", () =>
     ]);
     tv.field({ focus: true, hiddenText: true });
     await sleep(100);
-    assert.deepEqual(ws.got.filter((m) => m.t === "text").pop(), { t: "text", on: true, hidden: true });
+    assert.deepEqual(ws.got.filter((m) => m.t === "text").pop(), { t: "text", known: true, on: true, hidden: true });
     tv.text = false;
     ws.say({ t: "type", s: "x" });
     await sleep(150);
@@ -295,51 +295,32 @@ test("apps, inputs and typing, and what the log says about them", () =>
     s.close();
   }));
 
-test("typing finds the way the TV answers to, in order and nothing twice", () =>
+test("typing goes out in order, and what comes while the TV is busy goes together", () =>
   withApp({}, async ({ tv }) => {
     const ws = await page();
     await sleep(200);
-    tv.deaf = (p) => "replace" in p; // this one only takes the text alone
     for (const c of "abc") ws.say({ t: "type", s: c });
     ws.say({ t: "del", n: 1 });
     ws.say({ t: "type", s: "d" });
-    await sleep(2200);
-    assert.deepEqual(tv.calls.splice(0), [
-      ["insertText", { text: "a" }],
-      ["insertText", { text: "bc" }],
+    await sleep(300);
+    assert.deepEqual(tv.calls, [
+      ["insertText", { text: "a", replace: false }],
+      ["insertText", { text: "bc", replace: false }],
       ["deleteCharacters", { count: 1 }],
-      ["insertText", { text: "d" }],
+      ["insertText", { text: "d", replace: false }],
     ]);
-    ws.say({ t: "type", s: "e" });
-    await sleep(150);
-    assert.equal(tv.calls.length, 1, "kept: at once from now on");
-    ws.close();
-  }));
-test("typing over a connection of its own, and a TV that never answers", () =>
-  withApp({}, async ({ tv }) => {
-    const ws = await page();
-    await sleep(200);
-    const first = tv.main;
-    tv.deaf = (p, on) => on === first;
-    ws.say({ t: "type", s: "a" });
-    await sleep(5400);
-    assert.deepEqual(tv.calls.splice(0), [["insertText", { text: "a", replace: false }]]);
-    assert.ok(!ws.got.some((m) => m.t === "nofield"));
-    tv.deaf = () => true;
-    ws.say({ t: "type", s: "b" });
-    await sleep(5400);
-    assert.ok(
-      ws.got.some((m) => m.t === "nofield"),
-      "the page is told",
-    );
     ws.close();
   }));
 test("the TV ends the word about text fields: asked again", () =>
   withApp({}, async ({ tv }) => {
     const ws = await page();
     await sleep(200);
+    tv.field({ focus: true });
+    await sleep(100);
     tv.unsubscribe();
-    await sleep(5400);
+    await sleep(100);
+    assert.deepEqual(ws.got.filter((m) => m.t === "text").pop(), { t: "text", known: false, on: false, hidden: false }, "no longer sure");
+    await sleep(5300);
     assert.equal(tv.subscribed, 2);
     tv.field({ focus: true });
     await sleep(100);

@@ -47,7 +47,8 @@ function fakeTv() {
       if (/getExternalInputList/.test(uri)) return reply({ devices: [{ id: "HDMI_1", label: "Player" }, { id: "HDMI_2" }] });
       if (/getServiceList/.test(uri)) return reply({});
       if (/getForegroundAppInfo/.test(uri)) return reply({ appId: "youtube.leanback.v4" });
-      if (tv.deaf && /insertText/.test(uri) && tv.deaf(m.payload, ws)) return;
+      // like the TV this was seen on: silent if "replace" is a number
+      if (/insertText/.test(uri) && "replace" in m.payload && typeof m.payload.replace !== "boolean") return;
       tv.calls.push([uri.split("/").pop(), m.payload]);
       reply(/ime/.test(uri) && !tv.text ? { returnValue: false, errorText: "no field" } : {});
     });

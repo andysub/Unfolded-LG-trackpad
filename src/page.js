@@ -28,7 +28,8 @@ tv.wanted = () => clients.size > 0;
 tv.onStatus = (s) => tellAll({ t: "status", s });
 const lists = () => ({ t: "tv", apps: tv.apps, inputs: tv.inputs });
 tv.onLists = () => tellAll(lists());
-const textField = () => ({ t: "text", on: !!tv.field, hidden: !!(tv.field && tv.field.hidden) });
+// known: the TV does say when it has one. Then its silence means that the app draws a keyboard of its own, which takes no typing.
+const textField = () => ({ t: "text", known: tv.tellsFields, on: !!tv.field, hidden: !!(tv.field && tv.field.hidden) });
 tv.onText = () => tellAll(textField());
 let changed = () => {}; // set by the driver: what to do when the theme changes
 

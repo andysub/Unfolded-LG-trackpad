@@ -77,7 +77,7 @@ const HEARS = {
     apps = m.apps;
     inputs = m.inputs;
   },
-  text: (m) => textField(m.on, m.hidden),
+  text: (m) => textField(m),
   nofield: () => side.refused(),
   offer: (m) => send({ t: "take", id: m.id }), // a button of the remote for this page: yes, I'm here
   btn: (m) => button(m.n),

@@ -97,13 +97,6 @@ function openWs(url) {
   });
 }
 
-// The ways to send text, see typeOne.
-const WAYS = [
-  { name: "replace false", extra: { replace: false } },
-  { name: "text only" },
-  { name: "replace 0", extra: { replace: 0 } },
-  { name: "a connection of its own", extra: { replace: false }, own: true },
-];
 // Page open but no link: try again after these pauses (the last one repeats).
 const RETRY_MS = [1000, 2000, 3000, 5000, 10000];
 const BEAT_MS = 2000,
@@ -122,8 +115,9 @@ class LgTv {
     this.onText = () => {}; // a text field has the focus, or no longer has
     this.apps = [];
     this.inputs = [];
-    this.typing = { queue: [], busy: false, way: null, silentUntil: 0 };
+    this.typing = { queue: [], busy: false, silentUntil: 0 };
     this.askAgain = null;
+    this.tellsFields = false; // some never do
     this.field = null; // the text field: { hidden } or null
     this.opened = 0;
     this.gen = 0; // goes up when the link is dropped on purpose, so an attempt still running gives up
@@ -209,9 +203,10 @@ class LgTv {
     throw new Error("TV refused registration");
   }
 
-  async request(uri, payload = {}, ms = 5000, ws = this.main) {
-    const id = "req_" + this.reqId++;
-    const w = this.waitFor(ws, id, ms);
+  async request(uri, payload = {}) {
+    const id = "req_" + this.reqId++,
+      ws = this.main;
+    const w = this.waitFor(ws, id, 5000);
     ws.send(JSON.stringify({ id, type: "request", uri: "ssap://" + uri, payload }));
     const r = await w;
     if (r.type === "error") throw new Error(r.error);
@@ -234,9 +229,8 @@ class LgTv {
     this.gen++;
     const { main, pointer } = this;
     this.main = this.pointer = null;
-    const own = this.typing.own;
-    this.typing.own = null;
-    for (const s of [pointer, main, own])
+    this.forgetText();
+    for (const s of [pointer, main])
       if (s)
         try {
           s.terminate();
@@ -367,7 +361,6 @@ class LgTv {
         evlog("TV has", this.apps.length, "apps,", this.inputs.length, "inputs");
         this.onLists();
       });
-    this.typing.way = null;
     this.watchText();
   }
   watchText() {
@@ -382,9 +375,16 @@ class LgTv {
       );
     } catch (_) {}
   }
+  forgetText() {
+    if (!this.tellsFields && !this.field) return;
+    this.tellsFields = false;
+    this.field = null;
+    this.onText();
+  }
   heardOfText(m) {
     if (m.type === "error") {
       // seen when its keyboard service starts again, for example on another input: then nothing more would come
+      this.forgetText();
       if (!this.askAgain) evlog("the TV doesn't say when it has a text field:", m.error, "- asking again");
       clearTimeout(this.askAgain);
       this.askAgain = setTimeout(() => this.watchText(), 5000);
@@ -392,12 +392,13 @@ class LgTv {
       return;
     }
     this.askAgain = null;
+    this.tellsFields = true;
     const w = m.payload && m.payload.currentWidget;
     if (!w || typeof w !== "object") return;
     const had = !!this.field;
     this.field = w.focus ? { hidden: w.hiddenText === true } : null;
     if (had !== !!this.field) evlog("text field:", this.field ? "yes" : "no");
-    this.onText(this.field);
+    this.onText();
   }
 
   launch(id) {
@@ -454,45 +455,14 @@ class LgTv {
     }
     t.busy = false;
   }
-  // TVs differ in what they answer to: LG describes "replace" as true or false, other programs send a number, and a TV that
-  // doesn't like something may not answer at all. So the first time every way is tried, and the one that works is kept.
+  // "replace" has to be true or false: to a number, as other programs send it, some TVs (seen on webOS 24) never answer.
   async typeOne({ what, payload }) {
-    const uri = "com.webos.service.ime/" + what,
-      t = this.typing,
-      ways = t.way ? [t.way] : what === "insertText" ? WAYS : WAYS.filter((w) => !w.extra || w.own);
-    for (const way of ways) {
-      const t0 = Date.now();
-      let own = null;
-      try {
-        if (way.own) {
-          if (!t.own || t.own.readyState !== WebSocket.OPEN) t.own = (await this.pair(cfg.tv_ip, cfg.client_key, () => {})).ws;
-          own = t.own;
-        }
-        const r = await this.request(
-          uri,
-          what === "insertText" ? { ...payload, ...way.extra } : payload,
-          t.way ? 5000 : 1500,
-          own || this.main,
-        );
-        if (r.returnValue === false) {
-          this.whichApp("the TV refused " + what + " (" + (r.errorText || "no reason") + ")");
-          return false;
-        }
-        if (!t.way && what === "insertText") {
-          t.way = way;
-          evlog("typing works with:", way.name + ",", Date.now() - t0, "ms");
-        }
-        count("typing", what + " taken");
-        return true;
-      } catch (e) {
-        if (!t.way) evlog("typing,", what, way.name + ":", e.message.replace(/ for req_\d+/, ""));
-      }
+    const more = what === "insertText" ? { replace: false } : {};
+    if (await this.ask("com.webos.service.ime/" + what, { ...payload, ...more })) {
+      count("typing", what + " taken");
+      return true;
     }
-    t.way = null;
-    t.silentUntil = Date.now() + 3000; // don't try all of it again for every letter
-    if (t.own) t.own.close();
-    t.own = null;
-    this.whichApp("the TV didn't answer to " + what);
+    this.typing.silentUntil = Date.now() + 1000; // the letters typed meanwhile would only wait as long again
     return false;
   }
   async ask(uri, payload) {
