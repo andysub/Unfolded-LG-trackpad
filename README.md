@@ -12,7 +12,9 @@ web browsers, app stores and the apps that are painful with a d-pad.
 ## Features
 
 - **Three modes**, switched at the top right and remembered:
-  - **Pointer** – slide to move the TV pointer (with acceleration), tap to click.
+  - **Pointer** – slide to move the TV pointer, tap to click. The faster the finger, the further it goes; slowly it moves little, so
+    small things are easier to hit, and a tap clicks where the pointer was even if your finger rolls. Tap *Pointer* again for its
+    speed (1–5) and *Slow aiming* (normal, light or off).
   - **Swipe** – swipe for the arrow buttons (keep sliding or rest your finger to repeat), tap = OK,
     double tap = Back, long press = Menu. Like a Siri Remote or a Harmony gesture pad.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
@@ -98,11 +100,12 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 ```
 npm install
-UC_CONFIG_HOME=./config node src/driver.js     # integration API on the default port
-bash build.sh                                   # builds the .tar.gz for the remote
+npm run build     # makes the .tar.gz for the remote
+npm install       # again: the build removes the tools the tests need
+npm test          # needs Chrome, but no TV or remote
 ```
 
-The page is plain HTML/JS in `src/public/index.html`.
+[CONTRIBUTING.md](CONTRIBUTING.md) says where things live, and [CHANGELOG.md](CHANGELOG.md) what changed.
 
 ## Credits
 

@@ -1,0 +1,33 @@
+name: Something doesn't work
+description: Report a problem with the trackpad or the setup
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: 1.4.0
+    validations: { required: true }
+  - type: input
+    id: remote
+    attributes:
+      label: Remote and firmware
+      placeholder: Remote 3, 2.15.0
+    validations: { required: true }
+  - type: input
+    id: tv
+    attributes:
+      label: TV model and year, webOS version
+      placeholder: C3 (2023), webOS 23
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The lines from the "TV Trackpad log" sensor around the time it happened.
+      render: text

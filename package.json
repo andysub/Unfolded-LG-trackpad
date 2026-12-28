@@ -6,7 +6,11 @@
   "main": "src/driver.js",
   "license": "MIT",
   "scripts": {
-    "build": "bash build.sh"
+    "build": "bash build.sh",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "lint": "node src/page-script.js .lint/app.js && eslint src/*.js test eslint.config.js .lint/app.js --no-ignore",
+    "format": "prettier --write \"src/**/*.{js,css}\" \"test/**/*.js\"",
+    "format:check": "prettier --check \"src/**/*.{js,css}\" \"test/**/*.js\""
   },
   "dependencies": {
     "@unfoldedcircle/integration-api": "0.6.0",
@@ -14,5 +18,11 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3"
   }
 }
