@@ -12,7 +12,7 @@ function chKey(e, down) {
     }
     shiftHeld.last = now;
   } else if (shiftHeld) {
-    if (!shiftHeld.used && now - shiftHeld.t0 < 400) send({ t: "s", dx: 0, dy: e.key === "ChannelUp" ? 3 * NOTCH : -3 * NOTCH });
+    if (!shiftHeld.used && now - shiftHeld.t0 < 400) scrollBy(e.key === "ChannelUp" ? 3 * NOTCH : -3 * NOTCH);
     shiftHeld = null;
     pad.classList.remove("shift");
   }

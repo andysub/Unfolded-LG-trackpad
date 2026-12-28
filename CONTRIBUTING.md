@@ -23,7 +23,10 @@ The integration (Node, runs on the remote):
 
 | File | What it does |
 |---|---|
-| `src/driver.js` | Start-up, the entities and the setup |
+| `src/driver.js` | Start-up and the entities |
+| `src/setup.js`, `src/pages.js` | The setup, and the page it builds in an activity |
+| `src/buttons.js`, `src/actions.js` | TV Buttons, and what each command does |
+| `src/remote-api.js` | The remote's own API |
 | `src/page.js` | Serves the page and takes what it sends |
 | `src/tv.js` | The link to the TV: pairing, the pointer connection, keeping it alive |
 | `src/options.js` | Every setting and its choices; the first choice is the default |
@@ -34,7 +37,7 @@ The page (runs in the remote's web view):
 | File | What it does |
 |---|---|
 | `src/public/index.html`, `style.css` | Markup and looks |
-| `src/public/app/01-link.js` … `07-buttons.js` | The script, in chapters. Each starts with a line saying what it is for |
+| `src/public/app/01-link.js` … `09-settings.js` | The script, in chapters. Each starts with a line saying what it is for |
 | `src/page-script.js` | Joins the chapters into the one script the page loads |
 
 ## Things to know before changing something
@@ -52,4 +55,5 @@ It is the sister of the [PC Trackpad](https://github.com/andysub/Unfolded-track-
 - One subject per pull request, with a test for what changed.
 - Add a line to `CHANGELOG.md`, in plain words, for anything a user would notice.
 - No addresses, keys or names of real devices in code, tests, logs or pictures.
+- `art/page-icons.js` draws the page icons in `icons/`.
 - `driver.json` holds the version. A release is a tag `v<number>` on `main`; GitHub then builds and attaches the file.

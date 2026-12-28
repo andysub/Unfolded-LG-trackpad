@@ -4,7 +4,7 @@ const globals = require("globals");
 const rules = { "no-undef": "error", "no-unused-vars": ["error", { args: "none", caughtErrors: "none", varsIgnorePattern: "^_" }] };
 module.exports = [
   {
-    files: ["src/*.js", "test/**/*.js", "art/*.js", "eslint.config.js"],
+    files: ["src/*.js", "art/*.js", "test/**/*.js", "art/*.js", "eslint.config.js"],
     languageOptions: { sourceType: "commonjs", ecmaVersion: 2023, globals: globals.node },
     rules,
   },

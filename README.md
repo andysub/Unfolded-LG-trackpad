@@ -11,22 +11,25 @@ web browsers, app stores and the apps that are painful with a d-pad.
 
 ## Features
 
-- **Three modes**, switched at the top right and remembered:
+- **Three modes**, switched at the top and remembered:
   - **Pointer** – slide to move the TV pointer, tap to click. The faster the finger, the further it goes; slowly it moves little, so
-    small things are easier to hit, and a tap clicks where the pointer was even if your finger rolls. Tap *Pointer* again for its
-    speed (1–5) and *Slow aiming* (normal, light or off).
+    small things are easier to hit, and a tap clicks where the pointer was even if your finger rolls.
   - **Swipe** – swipe for the arrow buttons (keep sliding or rest your finger to repeat), tap = OK,
     double tap = Back, long press = Menu. Like a Siri Remote or a Harmony gesture pad.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
-- **Hold CH+ or CH− and slide** to scroll in any mode (full-screen view); a short press scrolls a step.
-- Subtle visuals: a glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring.
-- **Scroll strip** on the right edge.
-- **Quick buttons** – Back, Home, OK, Menu.
-- **Physical buttons** – in the full-screen view the d-pad and OK act as the TV's arrows and OK,
-  and the volume keys keep working as in your activity.
-- Connection status at the top; the pad turns red with "Reconnecting…" while it isn't connected, and
-  reconnects within a second after the remote wakes up.
-- Reconnects by itself while the trackpad is open, also after the TV was off, unplugged or lost its network.
+- **Buttons with more behind them.** Tap for what the button says. Hold it, or press and slide up, for the rest: your **apps**, your
+  **inputs**, the colour and guide keys, playback and volume, speed and slow aiming.
+- **Typing on the TV** with a sideways keyboard: *Type* opens it, and glows when the TV has a text field. It can also open by itself.
+  Ten letter layouts.
+- **Scroll strip**, on either side or off. Scrolling can glide on after a flick.
+- **Four themes**: Classic, Fire, Miami, Terminal.
+- **Builds its own page**: the setup can add a ready-made page to an activity and put the TV on the remote's buttons that do nothing yet.
+- **TV Buttons**: 30-odd commands for the remote's own buttons and for icons on your pages. They also work without the trackpad open.
+- Turns red with the reason while it isn't connected, and reconnects by itself: after the remote slept, or the TV was off.
+
+![Themes](docs/themes.png)
+
+![Keyboard](docs/keyboard.png)
 
 ## Requirements
 
@@ -42,11 +45,15 @@ web browsers, app stores and the apps that are painful with a d-pad.
 1. Download `uc-intg-lg-trackpad-x.y.z.tar.gz` from the
    [Releases](https://github.com/andysub/Unfolded-LG-trackpad/releases) page.
 2. In the web configurator: **Integrations → Add new / Install custom** and upload the file.
-3. Turn the TV on, start the integration's setup on the remote and enter the TV's IP address.
-4. The TV asks whether to allow the connection – accept it with the TV's remote. The TV remembers it,
-   so this only happens once.
-5. Add the **TV Trackpad** entity it offers, and put a **web view** widget of it on a page of your TV
-   activity (a full-height widget works best).
+3. Turn the TV on, start the integration's setup and enter the TV's IP address. The TV asks whether to allow the connection: accept it
+   with the TV's remote. It remembers that, so this only happens once.
+4. **To let it build the page**, also enter the web configurator's PIN. Pick an activity: it gets a new first page with the trackpad and
+   four icons (keyboard, inputs, quick settings, mute), and, if you like, the TV on the buttons that do nothing there. Buttons that
+   already do something, and your other pages, stay as they are.
+5. **Or build it yourself:** leave the PIN empty, add the entities *TV Trackpad* and *TV Buttons*, and put a **web view** widget of TV
+   Trackpad on a page, 4 wide and 11 high. Leave the bottom row free: that is where you swipe to the next page.
+
+Updating from an older version? Run the setup again to get the page. The IP address can stay empty.
 
 Already using Unfolded Circle's LG integration? That's fine – both can be connected at the same time;
 the TV simply asks once for each.
@@ -59,6 +66,27 @@ Firmware with in-place updates keeps your pairing:
 curl -u web-configurator:<PIN> -F "file=@uc-intg-lg-trackpad-x.y.z.tar.gz" \
      "http://<remote-ip>/api/intg/install?update=true"
 ```
+
+## The remote's own buttons
+
+On a normal page the remote keeps its buttons to the activity. Put commands of the entity **TV Buttons** on them:
+
+| Commands | |
+|---|---|
+| `HOME` `BACK` `EXIT` `MENU` `INFO` `GUIDE` `LIST` | |
+| `UP` `DOWN` `LEFT` `RIGHT` `ENTER` | the TV's arrows and OK |
+| `CLICK` `SCROLL_UP` `SCROLL_DOWN` | the pointer |
+| `PLAY` `PAUSE` `STOP` `REWIND` `FAST_FORWARD` | |
+| `VOLUME_UP` `VOLUME_DOWN` `MUTE` `CHANNEL_UP` `CHANNEL_DOWN` | |
+| `RED` `GREEN` `YELLOW` `BLUE` `SUBTITLES` | |
+| `KEYBOARD` `INPUTS` `NEXT_MODE` | on the trackpad's page; if it was opened by the setup's PIN, they open it when it's closed |
+
+If the web view is opened **full screen**, the arrows, OK and BACK work the TV without this, and holding CH and sliding scrolls.
+
+## Settings
+
+Hold *Type* → *Settings*: theme, touch effects, speeds, slow aiming, the mode it starts in, scrolling, and the keyboard. The icons of a
+page built by the setup follow the theme; they are redrawn when you open the activity again.
 
 ## How it works
 
@@ -73,12 +101,18 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 - It then asks the TV for its **pointer input socket** (`ssap://com.webos.service.networkinput/getPointerInputSocket`)
   and sends `move`, `click`, `scroll` and `button` messages over it – the same channel the LG ThinQ app uses.
 - Movement is collected and sent once per screen frame, so fast swipes don't flood the TV.
+- Typing goes to the TV's own keyboard service (`com.webos.service.ime`).
+- **The PIN** is only used once, to create an API key for the remote, and isn't kept. The key is stored on the remote with the rest of
+  the integration's settings, and used to build the page, open it and change its icons. To take it back, delete the key *LG TV Trackpad*
+  in the web configurator. Without a PIN no key is created.
 
 ## Limitations
 
 - The screen is single-touch: no two-finger scroll or pinch – use the scroll strip.
 - No click-and-drag (the TV's pointer socket only offers clicks).
-- No text input: use the TV's on-screen keyboard, or your LG integration's text entry if it has one.
+- Typing works where the TV would show its own keyboard. Apps that draw their own keyboard may ignore it: use the arrows there.
+- The line above the keyboard shows what you typed, not what is in the TV's field.
+- The TV doesn't say whether something is playing, so *Pause* and *Play* simply take turns.
 - The TV has to be on (or able to wake up over the network) for the trackpad to connect.
 
 ## Troubleshooting
@@ -93,6 +127,7 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
   - With **Quick Start** turned off on the TV, turning it off for a moment is reported to be enough.
   - Not sure it's this? Try the touchpad in the ThinQ app. If that is stuck too, it's the TV; please
     report it to LG.
+- **Typing does nothing.** Select the text field on the TV first. If the page says the TV didn't take it, that app doesn't accept typing.
 - **Diagnostics.** The integration offers a *TV Trackpad log* sensor (add it like any entity): pointer
   connection opens/closes with the TV's close code, page connections, and pointer distance per 10 s. It survives restarts.
 

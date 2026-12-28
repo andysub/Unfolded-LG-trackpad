@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5
+
+- **Buttons with more behind them.** Hold a button, or press and slide, for your apps, your inputs, colour keys, playback, volume and speed.
+- **Type on the TV** with a sideways keyboard. The *Type* button glows when the TV has a text field; if you like, the keyboard opens itself.
+- **The setup can build the page** in one of your activities and fill the remote's buttons that do nothing yet.
+- **TV Buttons:** a new entity with commands for the remote's own buttons and for icons. They work without the trackpad open.
+- **Themes:** Fire, Miami and Terminal, besides Classic.
+- **Settings** on the page: also scroll speed and direction, gliding, the side of the strip, and the mode it starts in.
+- Fixed: a button pressed within a second after the TV was connected and had dropped the link again was lost.
+
 ## 1.4
 
 - **Easier to hit small things:** a slow finger now moves the pointer much less, so there is room to aim. Fast movement is as before. Tap

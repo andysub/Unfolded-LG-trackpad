@@ -111,6 +111,11 @@ class LgTv {
     this.status = "idle";
     this.wanted = () => false; // is a page open? only then the link is kept up
     this.onStatus = () => {};
+    this.onLists = () => {}; // its apps and inputs are known
+    this.onText = () => {}; // a text field has the focus, or no longer has
+    this.apps = [];
+    this.inputs = [];
+    this.field = null; // the text field: { hidden } or null
     this.opened = 0;
     this.gen = 0; // goes up when the link is dropped on purpose, so an attempt still running gives up
     this.tries = 0;
@@ -151,6 +156,7 @@ class LgTv {
         return;
       }
       if (!m) return;
+      if (m.id === "keyboard") this.heardOfText(m);
       const p = ws.waiting.get(m.id);
       if (p) p(m);
     });
@@ -269,7 +275,7 @@ class LgTv {
     const attempt = this.open()
       .then(
         () => {
-          this.tries = 0;
+          this.tries = this.lastTry = 0; // the pause between tries is for a TV that isn't there
         },
         (e) => {
           if (this.connecting === attempt) {
@@ -304,6 +310,7 @@ class LgTv {
       }
       this.main = ws;
       this.asked = false;
+      this.learn();
       if (key && key !== cfg.client_key) {
         cfg.client_key = key;
         config.save();
@@ -329,6 +336,94 @@ class LgTv {
     this.setStatus("connected");
   }
 
+  // What the TV has: its apps, its inputs, and word whenever a text field gets or loses the focus. Some TVs answer the last one
+  // late or never, so nothing waits for any of this.
+  learn() {
+    const ws = this.main;
+    this.request("com.webos.applicationManager/listLaunchPoints")
+      .then((r) => {
+        const l = (Array.isArray(r.launchPoints) ? r.launchPoints : []).filter((a) => a && typeof a.id === "string" && a.title);
+        this.apps = l.map((a) => ({ id: a.id, name: String(a.title).slice(0, 40) }));
+      })
+      .catch((e) => evlog("no list of apps:", e.message))
+      .then(() => this.request("tv/getExternalInputList"))
+      .then((r) => {
+        const l = (Array.isArray(r.devices) ? r.devices : []).filter((d) => d && typeof d.id === "string");
+        this.inputs = l.map((d) => ({ id: d.id, name: String(d.label || d.id).slice(0, 40) }));
+      })
+      .catch((e) => evlog("no list of inputs:", e.message))
+      .then(() => {
+        if (this.main !== ws) return;
+        evlog("TV has", this.apps.length, "apps,", this.inputs.length, "inputs");
+        this.onLists();
+      });
+    try {
+      ws.send(
+        JSON.stringify({
+          id: "keyboard",
+          type: "subscribe",
+          uri: "ssap://com.webos.service.ime/registerRemoteKeyboard",
+          payload: { subscribe: true },
+        }),
+      );
+    } catch (_) {}
+  }
+  heardOfText(m) {
+    if (m.type === "error") {
+      evlog("the TV doesn't say when it has a text field:", m.error);
+      return;
+    }
+    const w = m.payload && m.payload.currentWidget;
+    if (!w || typeof w !== "object") return;
+    const had = !!this.field;
+    this.field = w.focus ? { hidden: w.hiddenText === true } : null;
+    if (had !== !!this.field) evlog("text field:", this.field ? "yes" : "no");
+    this.onText(this.field);
+  }
+
+  launch(id) {
+    if (this.apps.some((a) => a.id === id)) this.ask("system.launcher/launch", { id });
+  }
+  input(id) {
+    if (this.inputs.some((d) => d.id === id)) this.ask("tv/switchInput", { inputId: id });
+  }
+  // Typing goes to whatever text field has the focus on the TV. Resolves to false if the TV didn't take it.
+  type(text) {
+    return this.ask("com.webos.service.ime/insertText", { text, replace: 0 });
+  }
+  erase(count) {
+    return this.ask("com.webos.service.ime/deleteCharacters", { count });
+  }
+  enter() {
+    return this.ask("com.webos.service.ime/sendEnterKey");
+  }
+  async ask(uri, payload) {
+    if (!this.main || this.main.readyState !== WebSocket.OPEN) return false;
+    try {
+      const r = await this.request(uri, payload);
+      if (r.returnValue !== false) return true;
+      evlog("the TV refused", uri.split("/").pop() + ":", r.errorText || "");
+    } catch (e) {
+      evlog("the TV refused", uri.split("/").pop() + ":", e.message);
+    }
+    return false;
+  }
+
+  // For a button pressed while no page is open: nobody looked after the connection since, so see first whether it is still alive.
+  async awake() {
+    const ws = this.main;
+    if (this.wanted() || !ws || !this.ready || Date.now() - ws.heard < 4000) return;
+    const asked = Date.now();
+    try {
+      ws.ping();
+    } catch (_) {}
+    for (let i = 0; i < 12 && ws.heard < asked; i++) await new Promise((r) => setTimeout(r, 50));
+    if (ws.heard < asked && this.main === ws) {
+      this.drop();
+      this.lastTry = 0;
+    }
+  }
+
   // A TV that was unplugged or left the network doesn't close its connections, so ask it for a sign of life.
   beat() {
     const ws = this.main;
@@ -347,7 +442,7 @@ class LgTv {
   }
 
   // Movement, scrolling and clicks are for this moment: without a link they are dropped, not saved up.
-  // A button press may wait up to a second for the link to come back.
+  // A button press may wait a moment for the link to come back.
   send(msg, patient) {
     if (this.ready) {
       this.pointer.send(msg);
@@ -358,7 +453,7 @@ class LgTv {
     if (!this.connecting && t0 - this.lastTry < 1000) return;
     this.ensure().then(
       () => {
-        if (patient && Date.now() - t0 < 1000 && this.ready) this.pointer.send(msg);
+        if (patient && Date.now() - t0 < 2500 && this.ready) this.pointer.send(msg);
       },
       () => {},
     );
@@ -368,8 +463,9 @@ class LgTv {
     if (this.ready) countMove(dx, dy);
     this.send(`type:move\ndx:${dx}\ndy:${dy}\ndown:0\n\n`);
   }
-  click() {
-    this.send("type:click\n\n");
+  // patient: from a button of the remote, which may find the link asleep
+  click(patient) {
+    this.send("type:click\n\n", patient);
   }
   scroll(dx, dy) {
     this.send(`type:scroll\ndx:${dx}\ndy:${dy}\n\n`);

@@ -3,7 +3,9 @@ const test = require("node:test"),
   assert = require("node:assert/strict"),
   http = require("http"),
   WebSocket = require("ws");
-const { sleep, withApp, page, COOKIE, PAGE, API } = require("./helpers");
+const { sleep, withApp, page, uc, COOKIE, PAGE } = require("./helpers");
+const { read } = require("../src/options"),
+  DEFAULTS = read();
 const status = (ws) => ws.got.filter((m) => m.t === "status").pop().s;
 const get = (url, cookie = "tpk=" + COOKIE) =>
   new Promise((r) =>
@@ -70,14 +72,14 @@ test("settings are kept, told to every page, and nonsense is refused", () =>
   withApp({}, async (app) => {
     const a = await page(),
       b = await page();
-    assert.deepEqual(a.got.find((m) => m.t === "options").v, { speed: "3", aim: "normal" });
+    assert.deepEqual(a.got.find((m) => m.t === "options").v, DEFAULTS);
     a.say({ t: "set", k: "aim", v: "light" });
     a.say({ t: "set", k: "aim", v: "silly" });
     a.say({ t: "set", k: "constructor", v: "x" });
     a.say({ t: "set", k: "speed", v: "5" });
     await sleep(150);
-    assert.deepEqual(b.got.filter((m) => m.t === "options").pop().v, { speed: "5", aim: "light" });
-    assert.deepEqual(app.saved().opt, { speed: "5", aim: "light" });
+    assert.deepEqual(b.got.filter((m) => m.t === "options").pop().v, { ...DEFAULTS, speed: "5", aim: "light" });
+    assert.deepEqual(app.saved().opt, { ...DEFAULTS, speed: "5", aim: "light" });
     assert.equal(app.saved().client_key, "tv-key", "the pairing stays");
   }));
 
@@ -112,25 +114,168 @@ test("not set up yet: the page says so and nothing is tried", () =>
 
 test("setup pairs with the TV; a TV that refuses leaves the old one in place", () =>
   withApp({ cfg: { tv_ip: "10.0.0.9", client_key: "old" } }, async (app) => {
-    const uc = new WebSocket(`ws://127.0.0.1:${API}`),
-      events = [];
-    await new Promise((r) => uc.on("open", r));
-    uc.on("message", (d) => events.push(JSON.parse(d)));
-    const setup = async () => {
-      events.length = 0;
-      uc.send(JSON.stringify({ kind: "req", id: 1, msg: "setup_driver", msg_data: { setup_data: { tv_ip: " 127.0.0.1 " } } }));
-      await sleep(900);
-      return events.filter((e) => e.msg === "driver_setup_change").pop().msg_data.state;
-    };
+    const s = await uc();
     app.tv.accept = false;
-    assert.equal(await setup(), "ERROR");
+    assert.equal((await s.begin({ tv_ip: " 127.0.0.1 " })).state, "ERROR");
     assert.deepEqual([app.saved().tv_ip, app.saved().client_key], ["10.0.0.9", "old"]);
     app.tv.accept = true;
-    assert.equal(await setup(), "OK");
+    const q = await s.begin({ tv_ip: " 127.0.0.1 " });
+    assert.match(q.fields.next.value.en, /web view widget/, "without the PIN: how to do it by hand");
+    assert.equal((await s.answer({})).state, "OK");
     assert.deepEqual([app.saved().tv_ip, app.saved().client_key], ["127.0.0.1", "tv-key"]);
-    uc.send(JSON.stringify({ kind: "req", id: 2, msg: "get_available_entities", msg_data: {} }));
-    // the library first asks the remote which features it knows, and waits a while for an answer
-    for (let i = 0; i < 100 && !events.some((e) => e.msg === "available_entities"); i++) await sleep(100);
-    const got = events.find((e) => e.msg === "available_entities").msg_data.available_entities.map((e) => e.entity_id);
-    assert.deepEqual(got.sort(), ["trackpad", "tv_trackpad_log"]);
+    assert.deepEqual((await s.entities()).map((e) => e.entity_id).sort(), ["trackpad", "tv_buttons", "tv_trackpad_log"]);
+    s.close();
+  }));
+
+const remote = () => ({
+  instances: [{ integration_id: "tv_trackpad.main", driver_id: "tv_trackpad" }],
+  known: [],
+  icons: [],
+  activities: {
+    a1: {
+      name: "TV",
+      entities: ["hass.main.light"],
+      pages: [{ page_id: "p1", name: "Mine", items: [{ type: "text", text: "Hi" }] }],
+      buttons: { VOLUME_UP: { short_press: { entity_id: "avr", cmd_id: "up" } }, BACK: { long_press: { entity_id: "avr", cmd_id: "x" } } },
+    },
+  },
+});
+test("with the PIN, the setup builds the page and only fills buttons that did nothing", () =>
+  withApp({ remote: remote() }, async (app) => {
+    const s = await uc(),
+      a = app.remote.activities.a1;
+    let q = await s.begin({ tv_ip: "", pin: "9" });
+    assert.match(q.fields.info.value.en, /didn't accept that PIN/);
+    q = await s.answer({ pin: "1234" });
+    assert.equal(q.title, "Trackpad page");
+    q = await s.answer({ activity: "a1", buttons: "yes" });
+    assert.match(
+      q.fields.next.value.en,
+      /^TV has a new first page, Trackpad\. These did nothing there and now work on the TV: HOME, MENU, arrows, OK,/,
+    );
+    assert.equal((await s.answer({})).state, "OK");
+    assert.ok(!JSON.stringify(app.saved()).includes("1234"), "the PIN isn't kept");
+    assert.deepEqual(a.entities, ["hass.main.light", "tv_trackpad.main.trackpad", "tv_trackpad.main.tv_buttons"]);
+    assert.deepEqual(
+      a.pages.map((p) => p.name),
+      ["Trackpad", "Mine"],
+    );
+    assert.deepEqual(
+      a.pages[0].items.slice(1).map((i) => [i.icon, i.command.entity_id, i.command.params.command]),
+      [
+        ["keyboard", "KEYBOARD"],
+        ["inputs", "INPUTS"],
+        ["settings", "MENU"],
+        ["mute", "MUTE"],
+      ].map(([i, c]) => [`custom:tvtp-classic-${i}.png`, "tv_trackpad.main.tv_buttons", c]),
+    );
+    assert.equal(a.buttons.VOLUME_UP.short_press.entity_id, "avr");
+    assert.equal(a.buttons.BACK.short_press, undefined);
+    assert.equal(a.buttons.HOME.short_press.params.command, "HOME");
+    assert.equal(a.buttons.CHANNEL_UP.short_press.params.command, "SCROLL_UP");
+    // again: nothing twice, and no PIN needed
+    q = await s.begin({ tv_ip: "" });
+    q = await s.answer({ activity: "a1", buttons: "yes" });
+    assert.match(q.fields.next.value.en, /has the trackpad already/);
+    assert.equal(a.pages.length, 2);
+    // the icons follow the theme
+    const ws = await page();
+    ws.say({ t: "set", k: "theme", v: "fire" });
+    await sleep(700);
+    assert.equal(a.pages[0].items[1].icon, "custom:tvtp-fire-keyboard.png");
+    assert.deepEqual(a.pages[1].items, [{ type: "text", text: "Hi" }], "untouched");
+    s.close();
+  }));
+
+test("TV Buttons work without a page open, also when the TV dropped the link meanwhile, and don't repeat what shouldn't", () =>
+  withApp({}, async ({ tv }) => {
+    const s = await uc();
+    await s.subscribe();
+    assert.equal(await s.press("HOME"), 200);
+    assert.deepEqual(await tv.take(700), [{ type: "button", name: "HOME" }]);
+    tv.main.terminate();
+    await sleep(100);
+    for (const c of ["BACK", "CLICK", "SCROLL_DOWN", "FAST_FORWARD"]) {
+      await s.press(c);
+      await sleep(400);
+    }
+    assert.deepEqual(
+      (await tv.take()).map((m) => m.name || m.type),
+      ["BACK", "click", "scroll", "FASTFORWARD"],
+    );
+    await s.press("UP", { repeat: 3 });
+    await s.press("HOME", { repeat: 3 });
+    assert.deepEqual(await tv.take(), [{ type: "button", name: "UP" }]);
+    assert.notEqual(await s.press("constructor"), 200);
+    s.close();
+  }));
+
+test("a link that died silently is noticed before a button is sent into it", () =>
+  withApp({}, async ({ tv }) => {
+    const s = await uc();
+    await s.subscribe();
+    await s.press("HOME");
+    await tv.take(700);
+    tv.main._socket.pause(); // unplugged: nothing comes back, nothing is closed
+    tv.pointer._socket.pause();
+    await sleep(4300);
+    await s.press("BACK");
+    assert.deepEqual(await tv.take(1500), [{ type: "button", name: "BACK" }]);
+    assert.equal(tv.open, 2);
+    s.close();
+  }));
+
+test("a button for the page goes to it once; without a page it opens one", () =>
+  withApp({ cfg: { tv_ip: "127.0.0.1", client_key: "tv-key", api_key: "k", core_host: "127.0.0.1" } }, async (app) => {
+    const s = await uc();
+    await s.subscribe();
+    await s.press("KEYBOARD");
+    await sleep(200);
+    assert.equal(app.remote.opened, 1);
+    const ws = await page();
+    assert.deepEqual(
+      ws.got.filter((m) => m.t === "btn").map((m) => m.n),
+      ["KEYBOARD"],
+    );
+    ws.got.length = 0;
+    await s.press("INPUTS");
+    await sleep(100);
+    ws.say({ t: "take", id: ws.got.find((m) => m.t === "offer").id });
+    await sleep(800);
+    assert.equal(ws.got.filter((m) => m.t === "btn").length, 1);
+    assert.equal(app.remote.opened, 1);
+    s.close();
+  }));
+
+test("apps, inputs and typing", () =>
+  withApp({}, async ({ tv }) => {
+    const ws = await page();
+    await sleep(200);
+    const l = ws.got.filter((m) => m.t === "tv").pop();
+    assert.deepEqual(l.apps[0], { id: "youtube.leanback.v4", name: "YouTube" });
+    assert.deepEqual(l.inputs, [
+      { id: "HDMI_1", name: "Player" },
+      { id: "HDMI_2", name: "HDMI_2" },
+    ]);
+    ws.say({ t: "launch", id: "netflix" });
+    ws.say({ t: "launch", id: "not.on.the.tv" });
+    ws.say({ t: "input", id: "HDMI_2" });
+    ws.say({ t: "type", s: "h\u00e9" });
+    ws.say({ t: "del", n: 2 });
+    ws.say({ t: "enter" });
+    await sleep(200);
+    assert.deepEqual(tv.calls, [
+      ["launch", { id: "netflix" }],
+      ["switchInput", { inputId: "HDMI_2" }],
+      ["insertText", { text: "h\u00e9", replace: 0 }],
+      ["deleteCharacters", { count: 2 }],
+      ["sendEnterKey", {}],
+    ]);
+    tv.field({ focus: true, hiddenText: true });
+    await sleep(100);
+    assert.deepEqual(ws.got.filter((m) => m.t === "text").pop(), { t: "text", on: true, hidden: true });
+    tv.text = false;
+    ws.say({ t: "type", s: "x" });
+    await sleep(150);
+    assert.ok(ws.got.some((m) => m.t === "nofield"));
   }));

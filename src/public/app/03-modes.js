@@ -8,7 +8,6 @@ const HOLD_MS = 550,
   HOLD_PX = 22,
   NOTCH = 40,
   JUMP_PX = 90;
-const $ = (id) => document.getElementById(id);
 const pad = $("pad"),
   cv = $("fx"),
   cx2 = cv.getContext("2d");
@@ -28,32 +27,9 @@ function setMode(m) {
   try {
     localStorage.setItem("tv_mode", m);
   } catch (_) {}
-  document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+  document.querySelectorAll("#top button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
   $("hint").textContent = HINTS[m];
   if (m === "circle") drawIdleRing();
   else if (!fx.running) cx2.clearRect(0, 0, cv.width, cv.height);
 }
-document.querySelectorAll("#modes button").forEach((b) =>
-  b.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    // Pointer once more: its settings
-    if (b.dataset.m === "pointer" && mode === "pointer") return tune($("tune").hidden);
-    tune(false);
-    setMode(b.dataset.m);
-  }),
-);
-// How the pointer moves: speed and slow aiming. They count at once, and the integration keeps them.
-function tune(open) {
-  $("tune").hidden = !open;
-}
-function showTune() {
-  document.querySelectorAll("#tune button").forEach((b) => b.classList.toggle("on", opts[b.dataset.k] === b.dataset.v));
-}
-document.querySelectorAll("#tune button").forEach((b) =>
-  b.addEventListener("click", () => {
-    opts = { ...opts, [b.dataset.k]: b.dataset.v };
-    showTune();
-    send({ t: "set", k: b.dataset.k, v: b.dataset.v });
-  }),
-);
-const btn = (n) => send({ t: "b", n });
+const key = (n) => send({ t: "b", n });
