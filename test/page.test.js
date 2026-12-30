@@ -340,3 +340,60 @@ test("not connected turns red and says why, and everything fits", () =>
         );
     }
   }));
+const far = (got, k) => got.reduce((n, m) => n + Number(m[k] || 0), 0);
+test("fast strokes count in full, in steps the TV takes", () =>
+  withPage(async (p, tv) => {
+    await p.slide(30, 0, { steps: 6 });
+    await tv.take();
+    await p.slide(300, 0, { steps: 5, every: 25 });
+    const got = await tv.take(),
+      want = 5 * 60 * 1.6 * (1 + 40 * 0.045);
+    assert.ok(Math.abs(far(got, "dx") - want) < 5, `${far(got, "dx")} instead of ${want}`);
+    assert.ok(
+      got.every((m) => Math.abs(m.dx) <= 127),
+      JSON.stringify(got),
+    );
+  }));
+test("Circle: smooth, a slow or wobbling finger too, and turning round doesn't jump", () =>
+  withPage(async (p, tv) => {
+    await p.mode("circle");
+    const b = await p.locator("#pad").boundingBox();
+    // turns = rounds, more than 0 is clockwise. The positions are whole pixels, and wobble moves each one a bit.
+    const circle = async (...parts) => {
+      let a = 0,
+        down = false;
+      for (const { turns, r = 80, step = 6, wobble = 0 } of parts) {
+        const n = Math.round((Math.abs(turns) * 2 * Math.PI * r) / step);
+        for (let i = 0; i <= n; i++) {
+          const at = a + (turns * 2 * Math.PI * i) / n,
+            R = r + wobble * [1, -1, 0, 1, 0, -1, -1][i % 7];
+          await p.mouse.move(Math.round(b.x + b.width / 2 + Math.cos(at) * R), Math.round(b.y + b.height / 2 + Math.sin(at) * R));
+          if (!down) await p.mouse.down();
+          down = true;
+          await sleep(12);
+        }
+        a += turns * 2 * Math.PI;
+      }
+      await p.mouse.up();
+      return tv.take();
+    };
+    const ROUND = 14 * 40, // a round is 14 notches
+      near = (got, want, why) => assert.ok(Math.abs(far(got, "dy") - want) < 80, `${why}: ${far(got, "dy")} instead of ${want}`);
+    let got = await circle({ turns: 1 });
+    assert.ok(got.length > 20 && got.every((m) => m.type === "scroll" && m.dy < 0 && m.dy > -40), "small steps: " + JSON.stringify(got));
+    near(got, -ROUND, "clockwise is down");
+    got = await circle({ turns: -1, wobble: 1 });
+    near(got, ROUND, "a wobbling finger");
+    assert.ok(
+      far(
+        got.filter((m) => m.dy < 0),
+        "dy",
+      ) >
+        -ROUND / 50,
+      "doesn't shake",
+    );
+    got = await circle({ turns: 0.5, r: 50, step: 1.2 });
+    near(got, -ROUND / 2, "a slow finger");
+    assert.ok(got.length > 15, "in small steps too: " + got.length);
+    near(await circle({ turns: 0.5 }, { turns: -0.5 }), 0, "turning round");
+  }));

@@ -10,14 +10,15 @@ const { core, ok } = require("./remote-api");
 const { evlog } = require("./log");
 
 const DRIVER_ID = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).driver_id;
-const ICONS = { keyboard: "KEYBOARD", inputs: "INPUTS", settings: "MENU", mute: "MUTE" };
+const ICONS = { keyboard: "KEYBOARD", inputs: "INPUTS", settings: "MENU", mute: "MUTE" }; // on the page that the setup builds
+const MORE_ICONS = ["subs", "audio", "info"]; // for a row that people make themselves
 const ENTITIES = ["trackpad", "tv_buttons"];
-const OUR_ICON = /^custom:tvtp-(classic|fire|miami|terminal)-(keyboard|inputs|settings|mute)\.png$/;
+const OUR_ICON = /^custom:tvtp-(classic|fire|miami|terminal)-(keyboard|inputs|settings|mute|subs|audio|info)\.png$/;
 const ICON_DIR = [path.join(__dirname, "icons"), path.join(__dirname, "..", "icons")].find((d) => fs.existsSync(d));
 const iconName = (theme, n) => `tvtp-${theme}-${n}.png`;
 let pagesBusy = Promise.resolve();
 const pagesJob = (fn) => (pagesBusy = pagesBusy.then(fn).catch((e) => evlog("pages: failed,", e.message)));
-async function uploadIcons(theme, names = Object.keys(ICONS)) {
+async function uploadIcons(theme, names = [...Object.keys(ICONS), ...MORE_ICONS]) {
   if (!ICON_DIR) throw new Error("the icons are missing from this build");
   for (const n of names) {
     const name = iconName(theme, n),

@@ -178,12 +178,18 @@ test("with the PIN, the setup builds the page and only fills buttons that did no
     q = await s.answer({ activity: "a1", buttons: "yes" });
     assert.match(q.fields.next.value.en, /has the trackpad already/);
     assert.equal(a.pages.length, 2);
-    // the icons follow the theme
+    // the icons follow the theme, also those that only come along for a row of one's own
+    a.pages[1].items.push({ type: "icon", icon: "custom:tvtp-classic-subs.png" }, { type: "icon", icon: "custom:mine-info.png" });
     const ws = await page();
     ws.say({ t: "set", k: "theme", v: "fire" });
     await sleep(700);
     assert.equal(a.pages[0].items[1].icon, "custom:tvtp-fire-keyboard.png");
-    assert.deepEqual(a.pages[1].items, [{ type: "text", text: "Hi" }], "untouched");
+    assert.deepEqual(a.pages[1].items[0], { type: "text", text: "Hi" }, "untouched");
+    assert.deepEqual(
+      a.pages[1].items.slice(1).map((i) => i.icon),
+      ["custom:tvtp-fire-subs.png", "custom:mine-info.png"],
+    );
+    for (const n of ["subs", "audio", "info"]) assert.ok(app.remote.icons.includes(`tvtp-fire-${n}.png`), n);
     s.close();
   }));
 

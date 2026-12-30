@@ -32,8 +32,10 @@ const newTouch = (e, now) => ({
   speed: null,
   movedAt: now,
   held: false,
-  dir: null,
+  dir: null, // dir, turned, vx, vy: which way it goes, for Circle
   turned: 0,
+  vx: 0,
+  vy: 0,
   swipe: null,
   lastMove: now,
   stopper: now - glide.stopped < 60, // this touch ended a glide: it isn't a click as well
@@ -120,20 +122,28 @@ function movePointer(dx, dy, now) {
   g.wx = g.wy = 0;
   moved();
 }
-// Circle: every seventh of half a turn is one notch.
+// Circle: every seventh of half a turn is one notch, sent as it goes and not notch by notch.
+// A finger wobbles, and the TV would show it. So the direction is that of the last ROUND_PX or so, and it has to change by more
+// than SLACK before the page comes along.
 function moveCircle(dx, dy) {
-  if (Math.hypot(dx, dy) < 1.5) return;
   const STEP = Math.PI / 7,
-    dir = Math.atan2(dy, dx);
-  if (g.dir !== null) g.turned += turn(dir - g.dir);
+    ROUND_PX = 12,
+    SLACK = 0.2,
+    keep = Math.exp(-Math.hypot(dx, dy) / ROUND_PX);
+  g.vx = g.vx * keep + dx;
+  g.vy = g.vy * keep + dy;
+  if (Math.hypot(g.vx, g.vy) < 4) return;
+  const dir = Math.atan2(g.vy, g.vx),
+    change = g.dir === null ? 0 : turn(dir - g.dir);
   g.dir = dir;
-  while (Math.abs(g.turned) >= STEP) {
-    const cw = g.turned > 0;
-    g.turned -= cw ? STEP : -STEP;
-    scrollBy(cw ? -NOTCH : NOTCH);
-    fx.ring += cw ? STEP : -STEP;
-    fx.ringFlash = 1;
-  }
+  if (Math.abs(change) > 2) return; // the finger went back the way it came, which isn't a turn
+  g.turned += change;
+  const by = g.turned - Math.max(-SLACK, Math.min(SLACK, g.turned));
+  if (!by) return;
+  g.turned -= by;
+  scrollBy((-by / STEP) * NOTCH); // clockwise = down
+  fx.ring += by;
+  fx.ringFlash = 1;
 }
 // Swipe: an arrow button once the direction is clear, and another for every 60 px further that way.
 function moveSwipe(dx, dy, now) {

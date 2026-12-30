@@ -1,7 +1,8 @@
 {
   "driver_id": "tv_trackpad",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "min_core_api": "0.20.0",
+  "icon": "custom:lg-trackpad.png",
   "name": {
     "en": "LG TV Trackpad"
   },
@@ -13,7 +14,7 @@
     "url": "https://github.com/andysub"
   },
   "home_page": "https://github.com/andysub/Unfolded-LG-trackpad",
-  "release_date": "2026-12-28",
+  "release_date": "2026-12-30",
   "setup_data_schema": {
     "title": {
       "en": "LG TV"
