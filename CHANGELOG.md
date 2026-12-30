@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.4
+
+- **Fast strokes count in full.** The pointer stopped short when the finger was fast. Now it goes as far as the finger says, so it may feel quicker.
+- **Circle mode scrolls smoothly,** like the strip. Until now it went in jumps. Slow circles work better too, and turning round no longer makes
+  the page jump.
+
 ## 1.5
 
 - **Buttons with more behind them.** Hold a button, or press and slide, for your apps, your inputs, colour keys, playback, volume and speed.

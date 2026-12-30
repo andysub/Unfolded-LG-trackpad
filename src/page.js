@@ -66,13 +66,27 @@ server.on("upgrade", (req, sock, head) => {
 });
 
 const whole = (v) => Math.round(Number(v) || 0);
-const step = (v) => Math.max(-127, Math.min(127, whole(v)));
+// Sent to the TV in steps of at most STEP. A fast finger does more than that between two messages: then it is several steps.
+const STEP = 127,
+  MOST = 3000;
+const inSteps = (does) => (m) => {
+  const x = Math.max(-MOST, Math.min(MOST, whole(m.dx))),
+    y = Math.max(-MOST, Math.min(MOST, whole(m.dy))),
+    n = Math.ceil(Math.max(Math.abs(x), Math.abs(y)) / STEP);
+  for (let i = 1, px = 0, py = 0; i <= n; i++) {
+    const tx = Math.round((x * i) / n),
+      ty = Math.round((y * i) / n);
+    does(tx - px, ty - py);
+    px = tx;
+    py = ty;
+  }
+};
 // What the page can send, by its "t".
 const TAKES = {
   ping: (m, ws) => tell(ws, { t: "pong" }),
-  m: (m) => tv.move(step(m.dx), step(m.dy)),
+  m: inSteps((dx, dy) => tv.move(dx, dy)),
   c: () => tv.click(),
-  s: (m) => tv.scroll(step(m.dx), step(m.dy)),
+  s: inSteps((dx, dy) => tv.scroll(dx, dy)),
   b: (m) => perform(tv, m.n),
   launch: (m) => tv.launch(m.id),
   input: (m) => tv.input(m.id),
