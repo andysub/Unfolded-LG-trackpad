@@ -1,0 +1,2 @@
+# Linux line endings everywhere: Windows ones break the word list and the format check
+* text=auto eol=lf
