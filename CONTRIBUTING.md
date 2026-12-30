@@ -56,4 +56,5 @@ It is the sister of the [PC Trackpad](https://github.com/andysub/Unfolded-track-
 - Add a line to `CHANGELOG.md`, in plain words, for anything a user would notice.
 - No addresses, keys or names of real devices in code, tests, logs or pictures.
 - `art/page-icons.js` draws the page icons in `icons/`.
+- `art/icon.svg` is the logo. `lg-trackpad.png` is the same at 90 x 90, for the remote: change both.
 - `driver.json` holds the version. A release is a tag `v<number>` on `main`; GitHub then builds and attaches the file.

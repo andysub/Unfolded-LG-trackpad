@@ -7,6 +7,7 @@
   the page jump.
 - **Three more icons** for your own row of buttons: subtitles, audio and info. Like the others, they follow the theme. They are on the remote
   once the setup has built a page, or you have changed the theme with one of our icons on a page.
+- **A logo.**
 
 ## 1.5
 

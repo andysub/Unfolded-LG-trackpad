@@ -2,6 +2,7 @@
   "driver_id": "tv_trackpad",
   "version": "1.5.4",
   "min_core_api": "0.20.0",
+  "icon": "custom:lg-trackpad.png",
   "name": {
     "en": "LG TV Trackpad"
   },

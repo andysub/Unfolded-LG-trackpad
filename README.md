@@ -1,3 +1,5 @@
+<img src="art/icon.svg" width="72" align="right" alt="">
+
 # LG TV Trackpad for the Unfolded Circle Remote 3
 
 Turn the Remote 3's touchscreen into a **trackpad for your LG webOS TV's pointer** – the arrow you'd
