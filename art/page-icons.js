@@ -12,6 +12,9 @@ const ICONS = {
   inputs: '<path d="M14 4h5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20h-5"/><path d="M3.5 12H14M10.5 8l4 4-4 4"/>',
   settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>',
   mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  subs: '<rect x="2" y="4.5" width="20" height="15" rx="2"/><path d="M6 11.5h5M14 11.5h4M6 15.5h3M12 15.5h6"/>',
+  audio: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.5a7.8 7.8 0 0 1 0 11"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11.5v5M12 7.8h.01"/>',
 };
 const COLOURS = { classic: "#d8dce6", fire: "#ff9d52", miami: "#ff7cc6", terminal: "#8dffb4" };
 (async () => {

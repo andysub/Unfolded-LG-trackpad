@@ -5,6 +5,8 @@
 - **Fast strokes count in full.** The pointer stopped short when the finger was fast. Now it goes as far as the finger says, so it may feel quicker.
 - **Circle mode scrolls smoothly,** like the strip. Until now it went in jumps. Slow circles work better too, and turning round no longer makes
   the page jump.
+- **Three more icons** for your own row of buttons: subtitles, audio and info. Like the others, they follow the theme. They are on the remote
+  once the setup has built a page, or you have changed the theme with one of our icons on a page.
 
 ## 1.5
 
